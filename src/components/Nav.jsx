@@ -5,10 +5,10 @@ import { worldMap } from "../data/worldMap";
 import { DITHERED, ditherFrame } from "../ditherFrame";
 import { shade, tint } from "../palette";
 
-// One link per section, with the level number its landmark carries.
+// One link per section.
 const navSections = worldMap.stages
   .filter((stage) => stage.action.type === "section")
-  .map((stage) => ({ id: stage.action.target, label: stage.label, level: stage.level }));
+  .map((stage) => ({ id: stage.action.target, label: stage.label }));
 
 // Explore is a game thing, so it gets the playable mint.
 const MINT_TEXT = "rgba(134, 236, 182, 0.9)";
@@ -81,7 +81,6 @@ export default function Nav({ heroRef, isPhone, hidden, onExplore }) {
             style={{ ...styles.link, ...compact, ...(isCurrent ? styles.linkCurrent : {}) }}
             aria-current={isCurrent ? "location" : undefined}
           >
-            {!isPhone ? <span style={styles.level}>{section.level}</span> : null}
             {section.label}
           </a>
         );
@@ -169,10 +168,6 @@ const styles = {
   },
   linkCurrent: {
     color: "var(--accent-warm)",
-  },
-  level: {
-    fontSize: "0.6rem",
-    opacity: 0.6,
   },
   resume: {
     display: "inline-flex",

@@ -1,11 +1,11 @@
 import { worldMap } from "../data/worldMap";
 import { DITHERED, ditherFrame } from "../ditherFrame";
-import { RULE_SOFT, tint } from "../palette";
+import { RULE_SOFT } from "../palette";
 import { SPRITES } from "../world/pixelArt";
 import PixelSprite from "../world/PixelSprite";
 
 // The world's stage for a section, so its heading can carry the same
-// landmark and level number.
+// landmark.
 const stageFor = (id) =>
   worldMap.stages.find((stage) => stage.action.type === "section" && stage.action.target === id);
 
@@ -53,11 +53,8 @@ export default function Section({ id, title, isPhone, style, children }) {
       }}
     >
       <div style={styles.header}>
-        <div style={styles.titleGroup}>
-          {stage ? <StageBadge icon={stage.icon} /> : null}
-          <h2 style={styles.title}>{title}</h2>
-        </div>
-        {stage ? <span style={styles.level}>{stage.level}</span> : null}
+        {stage ? <StageBadge icon={stage.icon} /> : null}
+        <h2 style={styles.title}>{title}</h2>
       </div>
       {children}
     </section>
@@ -82,17 +79,10 @@ const styles = {
   header: {
     display: "flex",
     alignItems: "flex-end",
-    justifyContent: "space-between",
-    gap: "16px",
+    gap: "14px",
     marginBottom: "22px",
     paddingBottom: "14px",
     borderBottom: `1px solid ${RULE_SOFT}`,
-  },
-  titleGroup: {
-    display: "flex",
-    alignItems: "flex-end",
-    gap: "14px",
-    minWidth: 0,
   },
   badge: {
     display: "block",
@@ -101,12 +91,6 @@ const styles = {
   },
   title: {
     margin: 0,
-  },
-  level: {
-    fontFamily: "var(--mono)",
-    fontSize: "0.72rem",
-    letterSpacing: "0.14em",
-    color: tint(37, 86, 0.5),
-    whiteSpace: "nowrap",
+    minWidth: 0,
   },
 };

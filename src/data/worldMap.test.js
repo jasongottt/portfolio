@@ -23,9 +23,8 @@ describe("stages", () => {
     expect(new Set(stageIds).size).toBe(stageIds.length);
   });
 
-  it("each have a level and a landmark that exists", () => {
+  it("each have a landmark that exists", () => {
     for (const stage of worldMap.stages) {
-      expect(stage.level, stage.id).toBeTruthy();
       expect(Object.keys(SPRITES), stage.id).toContain(stage.icon);
     }
   });

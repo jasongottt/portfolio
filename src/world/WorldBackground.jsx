@@ -345,7 +345,6 @@ export default function WorldBackground({
             const playable = stage.action.type === "project";
             const label = (
               <span className="world-label" style={styles.label}>
-                <span style={styles.labelLevel}>{stage.level}</span>
                 <span style={styles.labelTitle}>{stage.banner.title}</span>
                 <span style={styles.labelDetail}>{stage.banner.detail}</span>
                 {playable ? (
@@ -584,12 +583,6 @@ const styles = {
     width: "10px",
     height: "10px",
     margin: "-5px 0 0 -5px",
-  },
-  labelLevel: {
-    fontSize: "0.62rem",
-    letterSpacing: "0.14em",
-    textTransform: "uppercase",
-    color: tint(37, 86, 0.55),
   },
   labelTitle: {
     fontSize: "0.82rem",

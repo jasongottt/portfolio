@@ -8,9 +8,8 @@ const playableCount = projects.filter((project) => project.playableEmbed).length
  * The world behind the page: islands that spell JASON., with a landmark per
  * stage (src/world).
  *
- * - stages: what's in the world, in tab order. `level` numbers the stage, and
- *   section headings show it too. `icon` names the pixel landmark in
- *   world/pixelArt.js that section headings wear. `banner` is the text on the
+ * - stages: what's in the world, in tab order. `icon` names the pixel
+ *   landmark in world/pixelArt.js that section headings wear. `banner` is the text on the
  *   landmark's hover label. `action` is what clicking the landmark does:
  *     { type: "section", target }  scrolls to the section with that id
  *     { type: "link", href }       follows the link
@@ -40,7 +39,6 @@ export const worldMap = {
     {
       id: "about",
       label: "About",
-      level: "1-1",
       icon: "house",
       banner: { title: "Jason's house", detail: "Start here · About me" },
       action: { type: "section", target: "about" },
@@ -48,7 +46,6 @@ export const worldMap = {
     {
       id: "experience",
       label: "Experience",
-      level: "1-2",
       icon: "tower",
       banner: {
         title: "Experience",
@@ -59,7 +56,6 @@ export const worldMap = {
     {
       id: "projects",
       label: "Projects",
-      level: "1-3",
       icon: "computer",
       banner: {
         title: "Projects",
@@ -70,7 +66,6 @@ export const worldMap = {
     {
       id: "contact",
       label: "Contact",
-      level: "1-4",
       icon: "letter",
       banner: { title: "Contact", detail: "Email, GitHub, LinkedIn" },
       action: { type: "section", target: "contact" },
@@ -78,7 +73,6 @@ export const worldMap = {
     {
       id: "resume",
       label: "Resume",
-      level: "Secret exit",
       icon: "scroll",
       banner: { title: "Resume", detail: "PDF" },
       action: { type: "link", href: "/resume.pdf" },
@@ -86,7 +80,6 @@ export const worldMap = {
     {
       id: "ship-happens",
       label: "Ship Happens",
-      level: "Bonus stage",
       icon: "ship",
       banner: { title: "Ship Happens", detail: "★ 1st place · Kiln Game Jam" },
       action: { type: "project", title: "Ship Happens" },
@@ -95,7 +88,6 @@ export const worldMap = {
     {
       id: "shadow-boxing",
       label: "Shadow Boxing",
-      level: "Bonus stage",
       icon: "ring",
       banner: { title: "Shadow Boxing", detail: "2-player boxing prototype" },
       action: { type: "project", title: "Shadow Boxing" },
