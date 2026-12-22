@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { landCode } from "./dither";
+import { NIGHT_GLSL, landCode } from "./dither";
 import { HERO_FRAMES, HERO_SHEET, WALK_STEPS } from "./heroSprite";
 
 // The standing figure's height, in cells.
@@ -109,8 +109,8 @@ const RUNS = gaits("sprint");
  * Jason: his photos (heroSprite.js) on a camera-facing sprite, drawn over the
  * world at the screen's resolution so he's clearly himself, but hidden
  * wherever the world is nearer the camera, a world pixel at a time (the
- * world's depth from dither.js: `depth`, `world` and `scale`). His shadow is
- * on the ground, in the world.
+ * world's depth from dither.js: `depth`, `world` and `scale`), and dark where
+ * the world is (`night`). His shadow is on the ground, in the world.
  *
  * `object` goes in the world's scene; `sprite` in a scene drawn after it. He
  * walks or runs (across the screen, toward the camera or away), stands about
@@ -118,7 +118,7 @@ const RUNS = gaits("sprint");
  * throws. catchBreath() bends him over to get his breath back, and poke()
  * startles him a little more each time.
  */
-export function createCharacter({ depth, world, scale }) {
+export function createCharacter({ depth, world, scale, night }) {
   const [cellWidth, cellHeight] = HERO_SHEET.cell;
   const sheetSize = [cellWidth * HERO_SHEET.columns, cellHeight * Math.ceil(HERO_SHEET.cells / HERO_SHEET.columns)];
   const across = cellWidth / sheetSize[0];
@@ -134,13 +134,21 @@ export function createCharacter({ depth, world, scale }) {
     shader.uniforms.uSceneDepth = { value: depth };
     shader.uniforms.uWorld = world;
     shader.uniforms.uScale = scale;
-    shader.fragmentShader = `uniform sampler2D uSceneDepth;\nuniform vec2 uWorld;\nuniform float uScale;\n${shader.fragmentShader}`.replace(
-      "void main() {",
-      `void main() {
+    Object.assign(shader.uniforms, night);
+    shader.fragmentShader = `uniform sampler2D uSceneDepth;\nuniform vec2 uWorld;\nuniform float uScale;\n${NIGHT_GLSL}\n${shader.fragmentShader}`
+      .replace(
+        "void main() {",
+        `void main() {
       // Hidden where the world is nearer the camera.
       vec2 pixel = floor(gl_FragCoord.xy / uScale);
       if (texture2D(uSceneDepth, (pixel + 0.5) / uWorld).r < gl_FragCoord.z) discard;`
-    );
+      )
+      // As dark as the ground he's on, where the page's text is.
+      .replace(
+        "#include <opaque_fragment>",
+        `#include <opaque_fragment>
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.05, 0.05, 0.13), nightAt(pixel, uWorld.y) * 0.94);`
+      );
   };
   const sprite = new THREE.Sprite(material);
   sprite.center.set(0.5, 0);

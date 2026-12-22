@@ -3,7 +3,7 @@
  *
  * - description: one or two lines for the card.
  * - details: the modal body. Blank lines ("\n\n") separate paragraphs.
- * - accent / award: optional badges next to the year.
+ * - accent: an optional badge next to the year.
  * - liveUrl / repoUrl / readMoreUrl: optional buttons in the modal.
  * - screenshots: the first one is the card thumbnail; up to four float
  *   around the modal.
@@ -74,7 +74,6 @@ export const projects = [
     tech: "Godot, GDScript",
     year: "2025",
     accent: "Playable!",
-    award: "1st place",
     details:
       "Made for the Purdue Hackers' Kiln Game Jam, where it took 1st place. The theme was \"Friendship\", so the player's ship is built out of their friends. Each friend is one of the ship's resources, and you balance their needs to survive as long as you can.\n\nI built everything except most of the art, which my roommate drew. Procedural generation was the main focus, to make each run play differently: the friends you meet roll random modifiers, and random events can show up at any point in a run. The jam's time limit left some rough edges, but the core loop holds up, and you can play it below.",
     repoUrl: "https://github.com/jasongottt/Ship-Happens",

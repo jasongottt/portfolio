@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUp } from "lucide-react";
 import Lightbox from "./components/Lightbox";
 import Nav from "./components/Nav";
-import ProjectModal from "./components/ProjectModal";
+import ProjectPage from "./components/ProjectPage";
 import { projects } from "./data/projects";
+import { placeOf } from "./data/worldMap";
 import { useKonamiParty } from "./hooks/useKonamiParty";
 import { useViewport } from "./hooks/useViewport";
-import { tint } from "./palette";
 import About from "./sections/About";
 import Contact from "./sections/Contact";
 import Experience from "./sections/Experience";
@@ -17,8 +16,8 @@ import WorldBackground from "./world/WorldBackground";
 export default function App() {
   const heroRef = useRef(null);
   const [selectedProject, setSelectedProject] = useState(null);
-  // True when the project was opened from a game landmark in the world, so
-  // the popup scrolls straight to its game.
+  // True when the project was opened from a game's landmark in the world, so
+  // it scrolls straight to the game.
   const [focusPlayable, setFocusPlayable] = useState(false);
   const [selectedImage, setSelectedImage] = useState(null);
   // A polaroid from About is open (Polaroids.jsx handles its own Escape).
@@ -29,18 +28,45 @@ export default function App() {
   const [exploring, setExploring] = useState(false);
   const { isPhone } = useViewport();
   const party = useKonamiParty();
+  // A game is running.
+  const [playing, setPlaying] = useState(false);
+  // The open project's column, which the world makes room for.
+  const [panel, setPanel] = useState(null);
+  // The place in the world the page is pointing at, by id.
+  const [lookedAt, setLookedAt] = useState(null);
+  // The world's out of view behind an open project on phones, and wherever it
+  // can't run.
+  const covered = isPhone || worldStatus === "failed";
+  // What the visitor opened the project from, to hand focus back to. Noted in
+  // the click itself: once the page has stepped aside, nothing has focus.
+  const opener = useRef(null);
+  const noteOpener = () => {
+    if (!document.activeElement?.closest('[role="dialog"]')) opener.current = document.activeElement;
+  };
 
   const openProject = useCallback((project) => {
+    noteOpener();
     setSelectedProject(project);
     setFocusPlayable(false);
+    setLookedAt(null);
   }, []);
 
   const openProjectByTitle = useCallback((title, { focusPlayable = false } = {}) => {
+    noteOpener();
     setSelectedProject(projects.find((project) => project.title === title) ?? null);
     setFocusPlayable(focusPlayable);
   }, []);
 
-  // Escape closes the topmost layer: lightbox first, then the project modal.
+  useEffect(() => {
+    if (selectedProject || !opener.current) return;
+    const from = opener.current;
+    opener.current = null;
+    if (from !== document.body && from.isConnected) from.focus({ preventScroll: true });
+    // Out of a game's frame, so keys reach the page again.
+    else window.focus();
+  }, [selectedProject]);
+
+  // Escape closes the topmost layer: lightbox first, then the project.
   useEffect(() => {
     if (!selectedProject && !selectedImage) return;
 
@@ -77,8 +103,11 @@ export default function App() {
     <>
       <WorldBackground
         isPhone={isPhone}
-        paused={Boolean(selectedProject || selectedImage || viewingPhoto)}
+        paused={Boolean(playing || selectedImage || viewingPhoto || (selectedProject && covered))}
         party={party}
+        reading={Boolean(selectedProject)}
+        panel={panel}
+        lookingAt={covered ? null : selectedProject ? placeOf(selectedProject.title) : exploring ? null : lookedAt}
         exploring={exploring}
         onExploringChange={setExploring}
         onOpenProject={openProjectByTitle}
@@ -87,39 +116,43 @@ export default function App() {
       <Nav
         heroRef={heroRef}
         isPhone={isPhone}
-        hidden={exploring}
+        hidden={exploring || Boolean(selectedProject)}
         onExplore={worldStatus === "ready" ? () => setExploring(true) : undefined}
       />
 
       <div
-        style={{ ...styles.page, ...(isPhone ? styles.pagePhone : {}), ...(exploring ? styles.pageAway : {}) }}
-        inert={exploring}
+        style={{ ...styles.page, ...(isPhone ? styles.pagePhone : {}), ...(exploring || selectedProject ? styles.pageAway : {}) }}
+        inert={exploring || Boolean(selectedProject)}
       >
         <Hero heroRef={heroRef} isPhone={isPhone} showHeading={worldStatus === "failed"} />
 
         <main style={{ ...styles.content, ...(isPhone ? {} : styles.column) }}>
           <About isPhone={isPhone} onViewingPhoto={setViewingPhoto} />
           <Experience isPhone={isPhone} onOpenProject={openProjectByTitle} />
-          <Projects isPhone={isPhone} onOpenProject={openProject} />
+          <Projects isPhone={isPhone} pictures={covered} onLook={setLookedAt} onOpenProject={openProject} />
           <Contact isPhone={isPhone} />
         </main>
 
         {/* The last screen, where the world pulls back out to the name. */}
-        <footer style={styles.outro}>
-          <a href="#top" className="nav-link" style={styles.backToTop}>
+        <footer className="outro" style={styles.outro}>
+          <a href="#top" className="text-link" style={styles.backToTop}>
             Back to the top
-            <ArrowUp size={13} aria-hidden="true" />
           </a>
         </footer>
       </div>
 
       {selectedProject ? (
-        <ProjectModal
+        <ProjectPage
+          key={selectedProject.title}
           project={selectedProject}
           focusPlayable={focusPlayable}
           isPhone={isPhone}
+          covered={covered}
+          panelRef={covered ? undefined : setPanel}
           onClose={() => setSelectedProject(null)}
           onOpenImage={setSelectedImage}
+          onOpenProject={openProject}
+          onPlaying={setPlaying}
         />
       ) : null}
 
@@ -132,22 +165,23 @@ export default function App() {
 
 const styles = {
   // Clicks fall through the page to the world's landmarks, except on the
-  // panels and links, which take them back (Section.jsx, Hero.jsx).
+  // sections and links, which take them back (Section.jsx, Hero.jsx).
   page: {
     position: "relative",
     zIndex: 1,
     fontFamily: "var(--body)",
     padding: "0 32px",
     lineHeight: 1.6,
-    color: tint(50, 94),
     pointerEvents: "none",
-    transition: "opacity 400ms ease, visibility 400ms",
+    transition: "opacity 400ms ease",
   },
-  // Out of the way while exploring. Still laid out, since the world reads
-  // the sections' positions.
+  // Out of the way while exploring or reading a project. Still laid out, since
+  // the world reads the sections' positions. Hidden once it has faded, but
+  // back at once, so focus can return to it.
   pageAway: {
     opacity: 0,
     visibility: "hidden",
+    transition: "opacity 400ms ease, visibility 0s 400ms",
   },
   pagePhone: {
     width: "100%",
@@ -174,15 +208,9 @@ const styles = {
     boxSizing: "border-box",
   },
   backToTop: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: "6px",
     padding: "8px 10px",
-    fontFamily: "var(--mono)",
-    fontSize: "0.74rem",
-    letterSpacing: "0.05em",
-    color: tint(36, 91, 0.68),
-    textDecoration: "none",
+    fontSize: "0.9rem",
+    fontWeight: 600,
     pointerEvents: "auto",
   },
 };

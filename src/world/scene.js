@@ -1,10 +1,12 @@
 import * as THREE from "three";
 import { createCampfire } from "./campfire";
 import { GRASS, GRASS_ALPHA, LITTER_ALPHA, foliageCode, landCode, seaCode } from "./dither";
-import { FOLIAGE_RAMP, GOLD, GRASS_RAMP, LAND_RAMP, MINT } from "./dusk";
+import { FOLIAGE_RAMP, GRASS_RAMP, LAND_RAMP } from "./dusk";
 import { groundAim } from "./journey";
 import { createFootsteps } from "./footsteps";
+import { createLandmarks } from "./landmarks";
 import { createLeafPiles } from "./leafPiles";
+import { createSea, waveAt } from "./sea";
 import { createSkipping } from "./skipping";
 import { distanceField, gridPath, hopLine, nearestOpen, parseLand, pathCells, pathLine, route } from "./mapGraph";
 import { landBounds } from "./nameplate";
@@ -15,10 +17,10 @@ import { LANDMARK_SPOTS, beachHeading, campfireSeat, landmarkOffset, secretCell,
  * grid in autumn: green fields patched with fallen leaves, terraced ridges,
  * red and orange trees among dark green evergreens, pumpkins, rocks, piles
  * of leaves to kick through (leafPiles.js) and falling leaves; a moving sea
- * with lighter shallows; a sky; a landmark per stage; a campfire
- * (campfire.js); beaches to skip stones from (skipping.js); and stepping
- * stones, plank bridges and lanterns along the paths. One world unit is one
- * grid cell. No React.
+ * (sea.js); a sky; a low sun and its shadows; a landmark per stage and
+ * exhibit (landmarks.js); a campfire (campfire.js); beaches to skip stones
+ * from (skipping.js); and stepping stones, plank bridges and lanterns along
+ * the paths. One world unit is one grid cell. No React.
  *
  * All the scattering (ridges, trees, rocks, lanterns) is hashed from cell
  * positions, so the islands come out the same on every load.
@@ -52,8 +54,6 @@ const FALL_HEIGHT = 9;
 // Pumpkins are accents, drawn in their real colors.
 const PUMPKIN = "#e8822e";
 const PUMPKIN_STEM = "#6b8f3a";
-// Shallows fade out this many cells from the coast.
-const SHALLOWS = 2.5;
 // The sea sheet: this many segments a side, about SEA_DETAIL units apart
 // around the islands and stretching wider toward the horizon, where the fog
 // hides the facets.
@@ -62,6 +62,13 @@ const SEA_DETAIL = 2;
 // A lantern on every this-many bridge planks.
 const LANTERN_EVERY = 3;
 const LANDMARK_SCALE = 1.6;
+// Where the sun is, from the middle of the map: low, over the camera's left
+// shoulder. Its shadows are drawn on a map this many texels a side, once,
+// then this many times a second while something that moves is this near.
+const SUN = [-25, 40, 35];
+const SHADOW_MAP = 2048;
+const SHADOW_RATE = 10;
+const SHADOW_NEAR = 34;
 // The secret's bottle: pale glass, an accent drawn in its real color.
 const BOTTLE_GLASS = "#cfe3ff";
 // Share of round trees with a pile of leaves beside them, this far out.
@@ -72,13 +79,33 @@ const PILE_OFFSET = 0.8;
 const PILE_CLEARANCE = 3;
 // Bare earth this far around the campfire, which its light warms.
 const HEARTH = 1.4;
-// The sea's waves, along x (a sine) and z (a cosine): [frequency, speed,
-// height]. The sea's vertex shader moves by them, and waveAt() matches it.
-const WAVE_X = [0.35, 0.9, 0.12];
-const WAVE_Z = [0.5, 0.7, 0.1];
-const waveAt = (x, z, t) =>
-  Math.sin(x * WAVE_X[0] + t * WAVE_X[1]) * WAVE_X[2] + Math.cos(z * WAVE_Z[0] + t * WAVE_Z[1]) * WAVE_Z[2];
-const glsl = (n) => n.toFixed(2);
+// Everything solid in `object` casts a shadow, and catches others'.
+function castShadows(object) {
+  object.traverse((part) => {
+    if (part.isMesh) part.castShadow = part.receiveShadow = Boolean(part.material.isMeshLambertMaterial);
+  });
+}
+
+// Fits the sun's shadow map to the whole map, as the sun sees it.
+function lightShadows(sun, cols, rows) {
+  const view = new THREE.Matrix4().lookAt(new THREE.Vector3(...SUN), new THREE.Vector3(), new THREE.Vector3(0, 1, 0)).invert();
+  const seen = new THREE.Box3();
+  for (const x of [-cols / 2, cols / 2]) {
+    for (const z of [-rows / 2, rows / 2]) for (const y of [-1, 8]) seen.expandByPoint(new THREE.Vector3(x, y, z).applyMatrix4(view));
+  }
+  const reach = Math.hypot(...SUN);
+  Object.assign(sun.shadow.camera, {
+    left: seen.min.x,
+    right: seen.max.x,
+    bottom: seen.min.y,
+    top: seen.max.y,
+    near: reach - seen.max.z - 1,
+    far: reach - seen.min.z + 1,
+  });
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
+  sun.shadow.normalBias = 0.06;
+}
 
 function hash(x, y, seed = 0) {
   let h = (Math.imul(x, 2246822519) + Math.imul(y, 3266489917) + Math.imul(seed, 374761393)) | 0;
@@ -100,49 +127,12 @@ function noise(x, y, size, seed) {
   return top * (1 - ty) + bottom * ty;
 }
 
-// Low boxes and cones per landmark icon (pixelArt.js names), in landmark units.
-function landmarkParts(icon, { body, mint, gold }) {
-  const box = (w, h, d, material, x, y, z) => {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
-    mesh.position.set(x, y, z);
-    return mesh;
-  };
-  const cone = (radius, height, material, x, y, z, sides = 4) => {
-    const mesh = new THREE.Mesh(new THREE.ConeGeometry(radius, height, sides), material);
-    mesh.position.set(x, y, z);
-    mesh.rotation.y = Math.PI / 4;
-    return mesh;
-  };
-
-  switch (icon) {
-    case "house":
-      return [box(1.4, 1, 1.2, body, 0, 0.5, 0), cone(1.2, 0.9, body, 0, 1.45, 0), box(0.3, 0.3, 0.05, gold, -0.35, 0.55, 0.62)];
-    case "tower":
-      return [box(0.8, 3.2, 0.8, body, 0, 1.6, 0), cone(0.75, 1.1, body, 0, 3.75, 0), box(0.3, 0.35, 0.82, gold, 0, 2.6, 0)];
-    case "computer":
-      return [box(1.6, 1.1, 0.25, body, 0, 1.15, 0), box(1.3, 0.8, 0.05, mint, 0, 1.15, 0.14), box(0.25, 0.6, 0.25, body, 0, 0.3, 0)];
-    case "letter":
-      // A mailbox, flag up.
-      return [box(0.2, 1, 0.2, body, 0, 0.5, 0), box(0.6, 0.55, 1, body, 0, 1.25, 0), box(0.05, 0.35, 0.3, gold, 0.33, 1.5, 0.2)];
-    case "scroll":
-      return [box(0.9, 1.2, 0.12, body, 0, 0.7, 0), box(0.6, 0.06, 0.13, gold, 0, 0.95, 0), box(0.6, 0.06, 0.13, gold, 0, 0.7, 0)];
-    case "ship":
-      return [box(2, 0.45, 0.8, body, 0, 0.25, 0), box(0.1, 2.4, 0.1, body, 0, 1.5, 0), cone(0.75, 1.8, mint, 0.45, 1.6, 0, 3)];
-    case "ring": {
-      const posts = [-0.9, 0.9].flatMap((x) => [-0.9, 0.9].map((z) => box(0.12, 0.9, 0.12, gold, x, 0.75, z)));
-      return [box(2, 0.3, 2, body, 0, 0.15, 0), ...posts, box(1.8, 0.05, 0.05, mint, 0, 0.7, 0.9), box(1.8, 0.05, 0.05, mint, 0, 0.7, -0.9)];
-    }
-    default:
-      throw new Error(`No landmark for icon "${icon}"`);
-  }
-}
-
 /**
  * Builds the world for `map.layouts[layoutName]`. `stops` are the stage ids
  * the character walks between, in order. Returns the scene plus what the
  * frame loop needs: the land's bounds, the scroll walk, each landmark's
- * anchor (its middle) and foot points, what Explore mode needs to walk
- * anywhere, and tick() to move the sea, the leaves, the fire, a thrown
+ * anchor (its middle) and foot points and whether it's an exhibit, what
+ * Explore mode needs to walk anywhere, and tick() to move the sea, the leaves, the fire, a thrown
  * stone and the secret's glint.
  */
 export function buildWorld(map, layoutName, stops) {
@@ -174,6 +164,10 @@ export function buildWorld(map, layoutName, stops) {
   mark(clear, Object.values(layout.stages), 1);
   const secret = secretCell(map, layout);
   mark(clear, [secret], 1);
+  // Exhibits stand on level ground, with room to walk around them.
+  const exhibitCells = map.exhibits.map(({ id }) => layout.exhibits[id]);
+  mark(clear, exhibitCells, 2);
+  mark(nearPath, exhibitCells, 3);
   // The campfire gets a flat clearing.
   if (layout.campfire) {
     mark(clear, [layout.campfire], 2);
@@ -220,7 +214,8 @@ export function buildWorld(map, layoutName, stops) {
   scene.fog = new THREE.Fog(fogColor, 40, 180);
 
   const sun = new THREE.DirectionalLight(0xffffff, 2.1);
-  sun.position.set(-25, 40, 35);
+  sun.position.set(...SUN);
+  lightShadows(sun, cols, rows);
   scene.add(sun, new THREE.HemisphereLight(0xffffff, 0x333333, 0.7));
 
   // Trees: dark green evergreens among red, orange and gold round trees. Rocks
@@ -334,58 +329,11 @@ export function buildWorld(map, layoutName, stops) {
     terrain,
     keep(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, blending: THREE.NoBlending }))
   );
+  ground.castShadow = ground.receiveShadow = true;
   scene.add(ground);
 
-  // Sea: a wide sheet whose vertex shader moves the waves. Flat shading
-  // works the facet normals out per pixel, so the waves light correctly.
+  // The clock everything that moves in a shader goes by.
   const time = { value: 0 };
-  const seaSize = Math.max(cols, rows) * 3 + 120;
-  const seaMaterial = keep(new THREE.MeshLambertMaterial({ color: seaCode(0.55), flatShading: true }));
-  // How shallow the water is at each cell, 1 at the coast fading to 0, which
-  // the sea's fragment shader samples to lighten the water near land.
-  const shallowData = new Uint8Array(cols * rows * 4);
-  for (let row = 0; row < rows; row++) {
-    for (let col = 0; col < cols; col++) {
-      const shallow = land.isLand(col, row) ? 1 : Math.max(0, 1 - (offshore(col, row) - 1) / SHALLOWS);
-      shallowData[((rows - 1 - row) * cols + col) * 4] = Math.round(shallow * 255);
-    }
-  }
-  const shallows = keep(new THREE.DataTexture(shallowData, cols, rows));
-  shallows.magFilter = THREE.LinearFilter;
-  shallows.minFilter = THREE.LinearFilter;
-  shallows.needsUpdate = true;
-  seaMaterial.onBeforeCompile = (shader) => {
-    shader.uniforms.uTime = time;
-    shader.uniforms.uShallows = { value: shallows };
-    shader.uniforms.uGrid = { value: new THREE.Vector2(cols, rows) };
-    shader.vertexShader = `uniform float uTime;\nuniform vec2 uGrid;\nvarying vec2 vShallowUv;\n${shader.vertexShader}`.replace(
-      "#include <begin_vertex>",
-      `#include <begin_vertex>
-      vShallowUv = vec2(position.x / uGrid.x + 0.5, 0.5 - position.z / uGrid.y);
-      transformed.y += sin(position.x * ${glsl(WAVE_X[0])} + uTime * ${glsl(WAVE_X[1])}) * ${glsl(WAVE_X[2])}
-        + cos(position.z * ${glsl(WAVE_Z[0])} + uTime * ${glsl(WAVE_Z[1])}) * ${glsl(WAVE_Z[2])};`
-    );
-    shader.fragmentShader = `uniform sampler2D uShallows;\nvarying vec2 vShallowUv;\n${shader.fragmentShader}`.replace(
-      "vec4 diffuseColor = vec4( diffuse, opacity );",
-      `vec4 diffuseColor = vec4( diffuse, opacity );
-      vec2 inGrid = step(vec2(0.0), vShallowUv) * step(vShallowUv, vec2(1.0));
-      diffuseColor.b += texture2D(uShallows, vShallowUv).r * 0.32 * inGrid.x * inGrid.y;`
-    );
-  };
-  const seaGeometry = keep(new THREE.PlaneGeometry(seaSize, seaSize, SEA_SEGMENTS, SEA_SEGMENTS).rotateX(-Math.PI / 2));
-  {
-    // Spread the segments: x = half * (a*u + (1 - a)*u^3) for u in [-1, 1],
-    // spaced SEA_DETAIL apart at the middle and wider toward the edges.
-    const half = seaSize / 2;
-    const a = Math.min(1, (SEA_DETAIL * SEA_SEGMENTS) / seaSize);
-    const spread = (v) => {
-      const u = v / half;
-      return half * (a * u + (1 - a) * u * u * u);
-    };
-    const sea = seaGeometry.attributes.position;
-    for (let i = 0; i < sea.count; i++) sea.setXYZ(i, spread(sea.getX(i)), sea.getY(i), spread(sea.getZ(i)));
-  }
-  scene.add(new THREE.Mesh(seaGeometry, seaMaterial));
 
   // Sky: a dome that glows warm at the horizon and darkens overhead. It
   // follows the camera (see `sky` below), so the horizon never comes closer.
@@ -406,24 +354,36 @@ export function buildWorld(map, layoutName, stops) {
   scene.add(sky);
 
   // Landmarks.
-  const materials = {
-    body: keep(new THREE.MeshLambertMaterial({ color: landCode(0.95), flatShading: true })),
-    mint: keep(new THREE.MeshLambertMaterial({ color: MINT, emissive: 0x3a9c6e, flatShading: true })),
-    gold: keep(new THREE.MeshLambertMaterial({ color: GOLD, emissive: 0xa4741e, flatShading: true })),
-  };
-  const landmarks = map.stages.map((stage) => {
-    const group = new THREE.Group();
-    group.add(...landmarkParts(stage.icon, materials));
-    group.traverse((child) => child.geometry && keep(child.geometry));
-    const [col, row] = layout.stages[stage.id];
-    const [dx, dz] = landmarkOffset(land, [col, row]);
-    const [x, , z] = toWorld([col + dx, row + dz]);
+  const { make, kit: materials } = createLandmarks(keep, parseLand(map.layouts.wide.land));
+  const moving = [];
+  const stand = (stage, cell, turn, exhibit) => {
+    const { object, update } = make(stage.icon);
+    const [x, , z] = toWorld(cell);
     const y = Math.max(0, heightAt(x, z));
-    group.position.set(x, y, z);
-    group.scale.setScalar(LANDMARK_SCALE);
-    scene.add(group);
-    return { stage, anchor: [x, y + 1.4 * LANDMARK_SCALE, z], foot: [x, y, z], size: 2.4 * LANDMARK_SCALE };
-  });
+    object.position.set(x, y, z);
+    object.rotation.y = turn;
+    object.scale.setScalar(LANDMARK_SCALE);
+    castShadows(object);
+    scene.add(object);
+    if (update) moving.push({ update, at: object.position });
+    return {
+      stage,
+      exhibit,
+      anchor: [x, y + 1.4 * LANDMARK_SCALE, z],
+      foot: [x, y, z],
+      size: 2.4 * LANDMARK_SCALE,
+    };
+  };
+  // Exhibits face the camera; stages face the way the paths run.
+  const towardCamera = Math.atan2(-groundAim.forward[0], -groundAim.forward[1]);
+  const landmarks = [
+    ...map.stages.map((stage) => {
+      const [col, row] = layout.stages[stage.id];
+      const [dx, dz] = landmarkOffset(land, [col, row]);
+      return stand(stage, [col + dx, row + dz], 0, false);
+    }),
+    ...map.exhibits.map((exhibit) => stand(exhibit, layout.exhibits[exhibit.id], towardCamera, true)),
+  ];
 
   // Along each path's line, about a cell apart: planks where it crosses
   // water, turned across it, and a stepping stone every other cell on land.
@@ -448,6 +408,8 @@ export function buildWorld(map, layoutName, stops) {
       mesh.setMatrixAt(i, place(matrix, item));
       if (colorOf) mesh.setColorAt(i, colorOf(item));
     });
+    // (Only what's lit: not the leaves in the air.)
+    mesh.castShadow = mesh.receiveShadow = Boolean(material.isMeshLambertMaterial);
     scene.add(mesh);
     return mesh;
   };
@@ -574,6 +536,26 @@ export function buildWorld(map, layoutName, stops) {
     matrix.makeTranslation(x, PLANK_HEIGHT + 1, z)
   );
 
+  // Sea: a wide sheet whose vertex shader moves the waves (sea.js).
+  const seaSize = Math.max(cols, rows) * 3 + 120;
+  const seaMaterial = keep(createSea({ land, offshore, cellHeight, time }));
+  const seaGeometry = keep(new THREE.PlaneGeometry(seaSize, seaSize, SEA_SEGMENTS, SEA_SEGMENTS).rotateX(-Math.PI / 2));
+  {
+    // Spread the segments: x = half * (a*u + (1 - a)*u^3) for u in [-1, 1],
+    // spaced SEA_DETAIL apart at the middle and wider toward the edges.
+    const half = seaSize / 2;
+    const a = Math.min(1, (SEA_DETAIL * SEA_SEGMENTS) / seaSize);
+    const spread = (v) => {
+      const u = v / half;
+      return half * (a * u + (1 - a) * u * u * u);
+    };
+    const points = seaGeometry.attributes.position;
+    for (let i = 0; i < points.count; i++) points.setXYZ(i, spread(points.getX(i)), points.getY(i), spread(points.getZ(i)));
+  }
+  const sea = new THREE.Mesh(seaGeometry, seaMaterial);
+  sea.receiveShadow = true;
+  scene.add(sea);
+
   // The secret: a bottle washed up on the far side of its island, lying on
   // its side, with a gold glint bobbing over it.
   const [secretX, , secretZ] = toWorld(secret);
@@ -588,6 +570,7 @@ export function buildWorld(map, layoutName, stops) {
   bottle.position.set(secretX, secretY + 0.12, secretZ);
   const glint = new THREE.Mesh(keep(new THREE.BoxGeometry(0.12, 0.12, 0.12)), materials.gold);
   glint.position.set(secretX, secretY + 0.8, secretZ);
+  castShadows(bottle);
   scene.add(bottle, glint);
 
   // The campfire, with its seat on the camera's side.
@@ -605,7 +588,7 @@ export function buildWorld(map, layoutName, stops) {
   }
 
   // Explore mode: which cells can be walked, and the spots that can be
-  // visited (each stage, the secret and the campfire).
+  // visited (each stage and exhibit, the secret and the campfire).
   const grid = walkableGrid(map, layout);
   const cellOf = (x, z) => [Math.round(x + cols / 2 - 0.5), Math.round(z + rows / 2 - 0.5)];
 
@@ -655,6 +638,10 @@ export function buildWorld(map, layoutName, stops) {
       const [x, , z] = toWorld(layout.stages[stage.id]);
       return { id: stage.id, x, z, stage: true };
     }),
+    ...map.exhibits.map(({ id }) => {
+      const [x, , z] = toWorld(layout.exhibits[id]);
+      return { id, x, z, exhibit: true };
+    }),
     { id: "secret", x: secretX, z: secretZ },
     ...(campfire ? [{ id: "campfire", x: campfire.fire[0], z: campfire.fire[2] }] : []),
   ];
@@ -688,6 +675,7 @@ export function buildWorld(map, layoutName, stops) {
   scene.add(...leafPiles.objects);
 
   const bounds = landBounds(layout);
+  let shadowBeat = null;
 
   return {
     scene,
@@ -733,7 +721,7 @@ export function buildWorld(map, layoutName, stops) {
         return [cx, cz];
       });
     },
-    /** What can be visited in Explore mode: { id, x, z, stage }, ids are stage ids, "secret" or "campfire". */
+    /** What can be visited in Explore mode: { id, x, z, stage, exhibit }, ids are stage and exhibit ids, "secret" or "campfire". */
     spots,
     /** The campfire's { fire, seat } ([x, y, z] each), or null. */
     campfire: campfire && { fire: campfire.fire, seat: campfire.seat },
@@ -758,12 +746,25 @@ export function buildWorld(map, layoutName, stops) {
       leafMesh.visible = !still;
       glint.position.y = secretY + 0.8 + Math.sin(seconds * 3) * 0.12;
       glint.rotation.y = seconds * 2;
+      if (!still) for (const { update } of moving) update(seconds);
       leafPiles.update(seconds, feet, still);
       campfire?.update(seconds, still);
       skipping.update(seconds, still);
       footsteps.update(seconds);
     },
+    /**
+     * Whether the shadows have moved since this last said so: the first time,
+     * then every so often while something that moves is near the camera.
+     */
+    shadowsMoved(seconds, camera, still) {
+      const beat = Math.floor(seconds * SHADOW_RATE);
+      if (beat === shadowBeat) return false;
+      if (shadowBeat !== null && (still || !moving.some(({ at }) => at.distanceTo(camera.position) < SHADOW_NEAR))) return false;
+      shadowBeat = beat;
+      return true;
+    },
     dispose() {
+      sun.shadow.dispose();
       for (const thing of disposables) thing.dispose();
     },
   };

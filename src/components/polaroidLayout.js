@@ -1,8 +1,7 @@
 /**
- * Where the About panel's polaroids go (Polaroids.jsx), sized to the side of
- * the panel they're tucked behind, so the stack always fits it: down the
- * right edge on desktop, from top to bottom; across the bottom edge on
- * phones. Plain math, in px.
+ * Where the About section's polaroids lie (Polaroids.jsx): a loose row, each
+ * a little over the last and none quite level with the next. Plain math, in
+ * px.
  */
 
 // A print's paper, as shares of its width: the margin around the photo and
@@ -10,21 +9,12 @@
 const MARGIN_SIDE = 0.056;
 const MARGIN_UNDER = 0.21;
 
-// Down the right edge: the gap left above the top print and below the
-// bottom one, how much of each print the next overlaps, the share of a print
-// that pokes out past the edge, and the widths a print stays between.
-const GAP = 16;
-const OVERLAP = 0.1;
-const PEEK = 0.52;
-const WIDE = [96, 170];
-
-// Across the bottom edge: a print's width as a share of the panel's, between
-// these widths; the spacing, as a share of a print's width; and how far each
-// is tucked under the edge, as shares of its width.
-const ACROSS = 0.26;
-const WIDE_PHONE = [84, 132];
-const SPACING = 0.89;
-const TUCKS = [0.33, 0.22, 0.37];
+// A print's width as a share of the row's, between these widths; the spacing,
+// as a share of a print's width; and how far down each lies, likewise.
+const ACROSS = 0.3;
+const WIDE = [92, 176];
+const SPACING = 0.93;
+const DROPS = [0.1, 0, 0.16];
 
 const clamp = (value, [low, high]) => Math.min(high, Math.max(low, value));
 
@@ -34,25 +24,13 @@ export const printHeight = (width) => width * (MARGIN_SIDE + (1 - 2 * MARGIN_SID
 /** A print's paper margins (CSS padding) for its width. */
 export const printPadding = (width) => `${MARGIN_SIDE * width}px ${MARGIN_SIDE * width}px ${MARGIN_UNDER * width}px`;
 
-/**
- * The prints, { left, top, width }, for a panel `width` x `height` with
- * `count` of them along its "right" or "bottom" edge.
- */
-export function polaroidLayout(edge, { width, height }, count) {
-  if (edge === "right") {
-    const span = height - 2 * GAP;
-    const print = clamp(span / (count - (count - 1) * OVERLAP) / printHeight(1), WIDE);
-    const step = count > 1 ? (span - printHeight(print)) / (count - 1) : 0;
-    return Array.from({ length: count }, (_, i) => ({
-      left: width - PEEK * print,
-      top: GAP + i * step,
-      width: print,
-    }));
-  }
-  const print = clamp(width * ACROSS, WIDE_PHONE);
-  return Array.from({ length: count }, (_, i) => ({
-    left: width / 2 + (i - (count - 1) / 2) * print * SPACING - print / 2,
-    top: height - TUCKS[i % TUCKS.length] * print,
+/** `count` prints, { left, top, width }, across `width` px, and the row's height. */
+export function polaroidRow(width, count) {
+  const print = clamp(width * ACROSS, WIDE);
+  const prints = Array.from({ length: count }, (_, i) => ({
+    left: i * print * SPACING,
+    top: DROPS[i % DROPS.length] * print,
     width: print,
   }));
+  return { prints, height: Math.max(...prints.map(({ top }) => top)) + printHeight(print) };
 }

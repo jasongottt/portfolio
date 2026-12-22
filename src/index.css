@@ -1,42 +1,21 @@
 @import "tailwindcss";
-@import "tw-animate-css";
-@import "shadcn/tailwind.css";
-@import "@fontsource/young-serif";
 @import "@fontsource-variable/onest";
-/* With its width axis, so the phone nav can set it narrower (Nav.jsx). */
-@import "@fontsource-variable/martian-mono/wdth.css";
 
 :root {
-  /* The site's one hue: the indigo of the world's dusk sea. Every accent
-     below and in palette.js derives from it. */
-  --hue: 248;
-  --sat: 1;
-  /* The world's peach highlight, for primary buttons and the surname. */
-  --accent-warm: #ffd9a8;
+  /* From the world's ramps (world/dusk.js); palette.js has the rest. */
+  --foam: #e9eff8;
+  --haze: #a9c4e0;
+  --mint: #86ecb6;
+  --deep: #07061a;
+  /* The opening name, and the surname under it. */
+  --accent-warm: var(--foam);
 
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: oklch(0.922 0 0);
-  --code-bg: #f4f3ec;
-  --accent: oklch(0.97 0 0);
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+  /* The site's one typeface. The name and the headings are drawn instead, in
+     the islands' own letters (data/lettering.js). */
+  --body: "Onest Variable", sans-serif;
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  /* The site's three typefaces: headings, the page's text, and labels. */
-  --heading: 'Young Serif', serif;
-  --body: 'Onest Variable', sans-serif;
-  --mono: 'Martian Mono Variable', ui-monospace, Consolas, monospace;
-
-  font: 18px/145% var(--body);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
+  font: 18px/1.5 var(--body);
+  color-scheme: dark;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -45,91 +24,17 @@
   @media (max-width: 1024px) {
     font-size: 16px;
   }
-
-  --background: #030307;
-
-  --foreground: oklch(0.145 0 0);
-
-  --card: oklch(1 0 0);
-
-  --card-foreground: oklch(0.145 0 0);
-
-  --popover: oklch(1 0 0);
-
-  --popover-foreground: oklch(0.145 0 0);
-
-  --primary: oklch(0.205 0 0);
-
-  --primary-foreground: oklch(0.985 0 0);
-
-  --secondary: oklch(0.97 0 0);
-
-  --secondary-foreground: oklch(0.205 0 0);
-
-  --muted: oklch(0.97 0 0);
-
-  --muted-foreground: oklch(0.556 0 0);
-
-  --accent-foreground: oklch(0.205 0 0);
-
-  --destructive: oklch(0.577 0.245 27.325);
-
-  --input: oklch(0.922 0 0);
-
-  --ring: oklch(0.708 0 0);
-
-  --chart-1: oklch(0.809 0.105 251.813);
-
-  --chart-2: oklch(0.623 0.214 259.815);
-
-  --chart-3: oklch(0.546 0.245 262.881);
-
-  --chart-4: oklch(0.488 0.243 264.376);
-
-  --chart-5: oklch(0.424 0.199 265.638);
-
-  --radius: 0.625rem;
-
-  --sidebar: oklch(0.985 0 0);
-
-  --sidebar-foreground: oklch(0.145 0 0);
-
-  --sidebar-primary: oklch(0.205 0 0);
-
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-
-  --sidebar-accent: oklch(0.97 0 0);
-
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-
-  --sidebar-border: oklch(0.922 0 0);
-
-  --sidebar-ring: oklch(0.708 0 0)
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
-
-  #social .button-icon {
-    filter: invert(1) brightness(2);
-  }
+html {
+  font-family: var(--body);
+  scroll-behavior: smooth;
 }
 
 body {
   margin: 0;
   overflow-x: hidden;
+  background: #07061a;
 }
 
 #root {
@@ -137,174 +42,21 @@ body {
   min-height: 100svh;
   display: flex;
   flex-direction: column;
-  box-sizing: border-box;
   overflow-x: hidden;
 }
 
-h1,
-h2 {
-  font-family: var(--heading);
-  font-weight: 500;
-  color: hsl(var(--hue) calc(50% * var(--sat)) 97%);
-}
-
-h1 {
-  font-size: 52px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
-  }
-}
-h2 {
-  font-size: 30px;
-  line-height: 1;
-  letter-spacing: -0.03em;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 24px;
-  }
-}
-p {
-  margin: 0;
-}
-
-code,
-.counter {
-  font-family: var(--mono);
-  display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
-}
-
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
-}
-
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.809 0.105 251.813);
-  --chart-2: oklch(0.623 0.214 259.815);
-  --chart-3: oklch(0.546 0.245 262.881);
-  --chart-4: oklch(0.488 0.243 264.376);
-  --chart-5: oklch(0.424 0.199 265.638);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
-}
-
-:root {
-  --font-sans: 'Onest Variable', sans-serif;
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
-  --color-ring: var(--ring);
-  --color-input: var(--input);
-  --color-border: var(--border);
-  --color-destructive: var(--destructive);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-accent: var(--accent);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-muted: var(--muted);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-secondary: var(--secondary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-primary: var(--primary);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-popover: var(--popover);
-  --color-card-foreground: var(--card-foreground);
-  --color-card: var(--card);
-  --color-foreground: var(--foreground);
-  --color-background: var(--background);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
-}
-
-@layer base {
-  * {
-    box-sizing: border-box;
-    border-color: var(--color-border);
-    outline-color: color-mix(in oklab, var(--color-ring) 50%, transparent);
-  }
-
-  body {
-    background-color: var(--color-background);
-    color: var(--color-foreground);
-    background:
-      radial-gradient(
-        circle at top right,
-        hsl(var(--hue) calc(63% * var(--sat)) 42% / 0.14),
-        transparent 28%
-      ),
-      radial-gradient(
-        circle at bottom left,
-        hsl(var(--hue) calc(71% * var(--sat)) 35% / 0.12),
-        transparent 24%
-      ),
-      hsl(var(--hue) 40% 2%);
-  }
-
-  html {
-    font-family: var(--font-sans);
-  }
+::selection {
+  background: var(--mint);
+  color: var(--deep);
 }
 
 /* ------------------------------------------------------------------ *
  *  Interaction states
- *  App.jsx styles elements inline, which can't express :hover or
- *  :focus-visible. Interactive pieces carry these classes instead.
- *
- *  Inline styles outrank any selector, so a state rule that touches a
- *  property the element also sets inline needs !important to win. Where a
- *  wash will do, it goes on background-image instead, which layers over
- *  whatever background-color the element already has -- light buttons and
- *  dark ones alike.
+ *  The components style elements inline, which can't express :hover or
+ *  :focus-visible. Interactive pieces carry these classes instead. Inline
+ *  styles outrank any selector, so a rule here that touches a property the
+ *  element also sets inline needs !important.
  * ------------------------------------------------------------------ */
-
-html {
-  scroll-behavior: smooth;
-}
 
 section[id],
 header[id] {
@@ -313,188 +65,107 @@ header[id] {
 
 a:focus-visible,
 button:focus-visible {
-  outline: 2px solid hsl(var(--hue) calc(55% * var(--sat)) 83% / 0.85);
-  outline-offset: -2px;
+  outline: 3px solid var(--mint);
+  outline-offset: 4px;
+}
+/* In a squarish window the name reaches almost to the bottom of the last
+   screen, so its link moves to the corner, clear of the invitation. */
+@media (min-width: 600px) and (max-aspect-ratio: 6 / 5) {
+  .outro {
+    justify-content: flex-end !important;
+  }
 }
 
-.nav-link {
-  transition: color 150ms ease;
+/* Links, and buttons that read as one: mint, like everything else on the
+   page that does something. */
+.text-link,
+.plain {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  cursor: pointer;
 }
-.nav-link:hover {
-  color: #ffffff !important;
+.text-link {
+  color: var(--mint);
+}
+.text-link:hover {
+  color: var(--foam);
+}
+.plain:hover {
+  color: var(--foam) !important;
 }
 
-.pressable {
-  transition:
-    background-color 160ms ease,
-    border-color 160ms ease,
-    color 160ms ease;
+/* Explore mode's buttons. */
+.button:hover:not(:disabled) {
+  background-color: var(--mint) !important;
+  color: var(--deep) !important;
 }
-.pressable:hover:not(:disabled) {
-  background-image: linear-gradient(hsl(var(--hue) calc(40% * var(--sat)) 48% / 0.22), hsl(var(--hue) calc(40% * var(--sat)) 48% / 0.22));
-  border-color: hsl(var(--hue) calc(50% * var(--sat)) 80% / 0.42) !important;
+.button:hover kbd {
+  color: inherit !important;
 }
 
-/* Project cards: a soft glow from the top edge on hover. */
-.project-card {
-  transition:
-    background-image 180ms ease,
-    border-color 180ms ease;
+.nav-item:hover {
+  color: var(--foam) !important;
 }
-.project-card::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: radial-gradient(
-    circle at 50% 0%,
-    hsl(var(--hue) calc(60% * var(--sat)) 88% / 0.13),
-    transparent 55%
-  );
+
+/* Lines that open something: a game menu's cursor in the margin by the one
+   pointed at. */
+.menu-cursor {
   opacity: 0;
-  transition: opacity 220ms ease;
 }
-.card-link:hover .project-card::after {
+.menu-line:hover .menu-cursor,
+.menu-line:focus-visible .menu-cursor {
   opacity: 1;
 }
-/* Layer the violet over the card's own background rather than replacing it,
-   so the wash composites exactly as it did over the bare panel. */
-.card-link:hover .project-card,
-.card-link:focus-visible .project-card {
-  background-image: linear-gradient(
-    hsl(var(--hue) calc(40% * var(--sat)) 48% / 0.18),
-    hsl(var(--hue) calc(40% * var(--sat)) 48% / 0.18)
-  );
-  border-color: hsl(var(--hue) calc(50% * var(--sat)) 80% / 0.42) !important;
+
+/* An open project slides in with the dark. */
+.project-page {
+  animation: project-page 320ms ease-out;
 }
-.card-link .project-card h3 {
-  transition: color 180ms ease;
+@keyframes project-page {
+  from { opacity: 0; }
 }
-.card-link:hover .project-card h3,
-.card-link:focus-visible .project-card h3 {
-  color: #ffffff !important;
+.shot:hover img {
+  outline: 3px solid var(--foam);
 }
 
-/* Contact rows: the same violet wash as the project cards on hover. */
-.contact-row {
-  transition: background-color 180ms ease;
-}
-.contact-row:hover,
-.contact-row:focus-visible {
-  background-image: linear-gradient(hsl(var(--hue) calc(40% * var(--sat)) 48% / 0.16), hsl(var(--hue) calc(40% * var(--sat)) 48% / 0.16));
+/* Click-to-play cover on an open project. */
+.poster:hover img,
+.poster:focus-visible img {
+  opacity: 0.4 !important;
 }
 
-/* The Projects drawer's tab: centered on the panel's edge, sliding out a
-   little on hover like the About polaroids. */
-.drawer-tab {
-  transform: translateY(-50%);
-  transition: transform 160ms ease;
-}
-.drawer-tab:hover,
-.drawer-tab:focus-visible {
-  transform: translate(6px, -50%);
-}
-
-/* Experience timeline: titles turn peach on hover, and the ongoing role's dot
-   sends out a slow ring, like the world's landmarks. */
-.xp-row .xp-role {
-  transition: color 150ms ease;
-}
-.xp-row:hover .xp-role,
-.xp-row:focus-visible .xp-role {
-  color: var(--accent-warm) !important;
-}
-.xp-dot-now::after {
-  content: "";
-  position: absolute;
-  inset: -1.5px;
-  border-radius: 50%;
-  border: 1.5px solid hsl(var(--hue) calc(60% * var(--sat)) 84%);
-  animation: xp-pulse 2.4s ease-out infinite;
-}
-@keyframes xp-pulse {
-  from {
-    transform: scale(1);
-    opacity: 0.7;
-  }
-  to {
-    transform: scale(2.6);
-    opacity: 0;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
-  .xp-dot-now::after {
-    animation: none;
-    opacity: 0;
-  }
   .xp-details {
     transition: none !important;
   }
 }
 
-.icon-button {
-  transition: background-color 160ms ease, border-color 160ms ease;
-}
-.icon-button:hover {
-  background-image: linear-gradient(hsl(var(--hue) calc(40% * var(--sat)) 48% / 0.22), hsl(var(--hue) calc(40% * var(--sat)) 48% / 0.22));
-  border-color: hsl(var(--hue) calc(45% * var(--sat)) 86% / 0.5) !important;
-}
-
-/* Click-to-play cover in the project popup. */
-.play-poster img {
-  transition: opacity 200ms ease;
-}
-.play-poster:hover img,
-.play-poster:focus-visible img {
-  opacity: 0.42 !important;
-}
-.play-poster .play-cta {
-  transition: background-color 160ms ease;
-}
-.play-poster:hover .play-cta,
-.play-poster:focus-visible .play-cta {
-  background-color: #ffffff !important;
-}
-
-/* The tile's border lives on its parent, so highlight with an inset ring. */
-.media-tile {
-  transition: box-shadow 180ms ease;
-}
-.media-tile:hover {
-  box-shadow: inset 0 0 0 1px hsl(var(--hue) calc(45% * var(--sat)) 86% / 0.5);
-}
-
-/* ------------------------------------------------------------------ *
- *  Pixel sprites (world/pixelArt.js), as section headings wear them.
- *  Each class is one color; SVG attributes can't read custom properties,
- *  so the art takes these. Gold and mint stay fixed.
- * ------------------------------------------------------------------ */
-
-.px-outline { fill: hsl(var(--hue) calc(40% * var(--sat)) 6%); }
-.px-light { fill: hsl(var(--hue) calc(40% * var(--sat)) 88%); }
-.px-mid { fill: hsl(var(--hue) calc(24% * var(--sat)) 58%); }
-.px-dark { fill: hsl(var(--hue) calc(35% * var(--sat)) 18%); }
-.px-gold { fill: #f2c66e; }
-.px-mint { fill: #86ecb6; }
-
 /* ------------------------------------------------------------------ *
  *  The world (world/WorldBackground.jsx)
  * ------------------------------------------------------------------ */
 
-/* Each landmark's label shows on hover or keyboard focus. */
+/* Each landmark's label shows on hover or keyboard focus, or while the page
+   points at it. It's written on the world itself, so it's outlined in dark
+   like a name over a character's head. */
 .world-landmark .world-label {
   opacity: 0;
+  text-shadow:
+    2px 0 var(--deep), -2px 0 var(--deep), 0 2px var(--deep), 0 -2px var(--deep),
+    2px 2px var(--deep), -2px 2px var(--deep), 2px -2px var(--deep), -2px -2px var(--deep),
+    0 4px var(--deep);
   transition: opacity 140ms ease;
 }
 .world-landmark:hover .world-label,
-.world-landmark:focus-visible .world-label {
+.world-landmark:focus-visible .world-label,
+.world-landmark[data-looking] .world-label {
   opacity: 1;
 }
 .world-landmark:focus-visible,
 .world-hero:focus-visible {
   outline: none;
 }
-
 /* Explore mode's button, popping up when there's something to do nearby. */
 .explore-pop {
   animation: explore-pop 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.25);
@@ -545,13 +216,13 @@ button:focus-visible {
   to { scale: 2.2; opacity: 0; }
 }
 
-/* The scroll arrow under the first screen bobs gently. */
+/* The arrow under the first screen steps down and back, a world pixel at a
+   time, like the one at the end of a game's dialog. */
 .scroll-cue {
-  animation: scroll-cue 2.4s ease-in-out infinite;
+  animation: scroll-cue 1.2s steps(1) infinite;
 }
 @keyframes scroll-cue {
-  0%, 100% { translate: 0 0; opacity: 0.45; }
-  50% { translate: 0 7px; opacity: 0.8; }
+  50% { translate: 0 6px; }
 }
 /* Selection brackets at the corners, blinking like a game cursor; around
    Jason too, when he has keyboard focus. */
@@ -560,7 +231,7 @@ button:focus-visible {
   content: "";
   position: absolute;
   inset: -4px;
-  border: 2px solid var(--accent-warm);
+  border: 3px solid var(--foam);
   opacity: 0;
   pointer-events: none;
   -webkit-mask: conic-gradient(at 10px 10px, #0000 75%, #000 0) 0 0 / calc(100% - 10px) calc(100% - 10px);
@@ -568,6 +239,7 @@ button:focus-visible {
 }
 .world-landmark:hover::before,
 .world-landmark:focus-visible::before,
+.world-landmark[data-looking]::before,
 .world-hero:focus-visible::before {
   opacity: 1;
   animation: map-blink 1s steps(1) infinite;

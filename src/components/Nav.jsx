@@ -1,31 +1,24 @@
 import { useEffect, useState } from "react";
-import { motion } from "motion/react";
-import { ArrowUpRight } from "lucide-react";
 import { worldMap } from "../data/worldMap";
-import { DITHERED, ditherFrame } from "../ditherFrame";
-import { shade, tint } from "../palette";
+import { FOAM, HAZE, MINT, deep } from "../palette";
+import PixelIcon from "./PixelIcon";
 
-// One link per section.
+// One link per section the character walks to.
 const navSections = worldMap.stages
   .filter((stage) => stage.action.type === "section")
   .map((stage) => ({ id: stage.action.target, label: stage.label }));
-
-// Explore is a game thing, so it gets the playable mint.
-const MINT_TEXT = "rgba(134, 236, 182, 0.9)";
 
 // A section counts as the current one once its top passes this far down
 // the screen.
 const CURRENT_LINE = 0.45;
 
-// How many dither pixels the pill's edge takes to fade (ditherFrame.js);
-// fewer than the panels', since the pill is short.
-const NAV_EDGE = 3;
-
 /**
- * A small floating pill of section links, out of the way of the world: the
- * top-right corner on desktop, a compact row on phones. It appears once the
- * first screen is behind you and marks the section you're in. `onExplore`,
- * when the world can run, adds an Explore link; `hidden` puts it away.
+ * The section links, written along the top of the world, which goes dark
+ * behind them (world/runWorld.js): the right corner on desktop, a row across
+ * the top on phones, on dark water of its own since the page scrolls under
+ * it. They appear once the first screen is behind you, with a game menu's
+ * cursor by the section you're in. `onExplore`, when the world can run, adds
+ * an Explore link; `hidden` puts it all away.
  */
 export default function Nav({ heroRef, isPhone, hidden, onExplore }) {
   const [pastHero, setPastHero] = useState(false);
@@ -56,18 +49,15 @@ export default function Nav({ heroRef, isPhone, hidden, onExplore }) {
     };
   }, [heroRef]);
 
-  const compact = isPhone ? styles.itemPhone : {};
+  const link = { ...styles.link, ...(isPhone ? styles.linkPhone : {}) };
 
   return (
-    <motion.nav
+    <nav
       style={{
         ...styles.nav,
         ...(isPhone ? styles.navPhone : {}),
-        pointerEvents: visible ? "auto" : "none",
+        ...(visible ? {} : styles.away),
       }}
-      initial={false}
-      animate={{ y: visible ? 0 : -80, opacity: visible ? 1 : 0 }}
-      transition={{ type: "spring", stiffness: 320, damping: 32 }}
       inert={!visible}
       aria-label="Section navigation"
     >
@@ -77,109 +67,88 @@ export default function Nav({ heroRef, isPhone, hidden, onExplore }) {
           <a
             key={section.id}
             href={`#${section.id}`}
-            className="nav-link"
-            style={{ ...styles.link, ...compact, ...(isCurrent ? styles.linkCurrent : {}) }}
+            className="nav-item"
+            style={{ ...link, ...(isCurrent ? styles.linkCurrent : {}) }}
             aria-current={isCurrent ? "location" : undefined}
           >
+            {isCurrent && !isPhone ? <PixelIcon name="cursor" style={styles.cursor} /> : null}
             {section.label}
           </a>
         );
       })}
+      <a href="/resume.pdf" target="_blank" rel="noopener noreferrer" className="nav-item" style={link}>
+        Resume
+      </a>
       {onExplore ? (
-        <button type="button" className="nav-link" style={{ ...styles.explore, ...compact }} onClick={onExplore}>
+        <button type="button" className="nav-item" style={{ ...link, ...styles.explore }} onClick={onExplore}>
           Explore
         </button>
       ) : null}
-      <a
-        href="/resume.pdf"
-        target="_blank"
-        rel="noopener noreferrer"
-        className="pressable"
-        style={{ ...styles.resume, ...compact }}
-      >
-        Resume
-        {!isPhone ? <ArrowUpRight size={12} aria-hidden="true" /> : null}
-      </a>
-    </motion.nav>
+    </nav>
   );
 }
 
 const styles = {
   nav: {
     position: "fixed",
-    top: "14px",
-    right: "16px",
+    top: "18px",
+    right: "26px",
     zIndex: 15,
     display: "flex",
     alignItems: "center",
-    gap: "4px",
-    // Solid like the section panels, with a thinner dithered edge to suit
-    // its height.
-    ...ditherFrame(3, NAV_EDGE),
-    padding: DITHERED ? "3px 3px 3px 7px" : "4px 4px 4px 8px",
-    fontFamily: "var(--mono)",
+    gap: "10px",
+    transition: "opacity 250ms ease",
   },
-  // Centered across the top, every link visible without scrolling.
+  // Hidden once it has faded, but back at once, so focus can return to it.
+  away: {
+    opacity: 0,
+    visibility: "hidden",
+    pointerEvents: "none",
+    transition: "opacity 250ms ease, visibility 0s 250ms",
+  },
+  // Every link visible without scrolling, from 360px wide; narrower than
+  // that, it scrolls sideways rather than cutting any off.
   navPhone: {
-    top: "10px",
-    right: "auto",
-    left: "50%",
-    // Motion owns this element's transform (it animates y), so centering
-    // has to go through Motion too.
-    x: "-50%",
-    gap: "0",
-    ...ditherFrame(2, NAV_EDGE),
-    padding: DITHERED ? "2px" : "3px 3px 3px 4px",
-    maxWidth: "calc(100% - 16px)",
-    // Fits from 360px wide; narrower than that, it scrolls sideways rather
-    // than cutting Resume off.
+    top: 0,
+    left: 0,
+    right: 0,
+    justifyContent: "space-between",
+    gap: 0,
+    padding: "6px 8px",
     overflowX: "auto",
     scrollbarWidth: "none",
-  },
-  // Tighter items on phones, so all six fit on one row: the labels' font
-  // set narrower too (it's a wide one).
-  itemPhone: {
-    padding: DITHERED ? "6px 4px" : "6px 5px",
-    fontSize: "0.65rem",
-    fontStretch: "80%",
-    letterSpacing: "0",
+    backgroundColor: deep(0.94),
   },
   link: {
-    display: "inline-flex",
-    alignItems: "baseline",
-    gap: "6px",
-    padding: "6px 8px",
-    color: tint(36, 91, 0.62),
-    textDecoration: "none",
-    fontSize: "0.7rem",
-    letterSpacing: "0.04em",
-    whiteSpace: "nowrap",
-  },
-  explore: {
-    padding: "6px 8px",
+    position: "relative",
+    padding: "7px 6px 7px 16px",
     border: "none",
     background: "none",
-    color: MINT_TEXT,
-    fontFamily: "var(--mono)",
-    fontSize: "0.7rem",
-    letterSpacing: "0.04em",
+    color: HAZE,
+    textDecoration: "none",
+    fontSize: "0.92rem",
+    fontWeight: 500,
+    lineHeight: 1.4,
     whiteSpace: "nowrap",
     cursor: "pointer",
   },
-  linkCurrent: {
-    color: "var(--accent-warm)",
+  linkPhone: {
+    padding: "7px clamp(4px, 1.4vw, 10px)",
+    fontSize: "clamp(0.72rem, 3.4vw, 0.9rem)",
   },
-  resume: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: "4px",
-    marginLeft: "4px",
-    padding: "6px 9px",
-    color: shade(26, 4),
-    backgroundColor: "var(--accent-warm)",
-    textDecoration: "none",
-    fontSize: "0.7rem",
-    letterSpacing: "0.04em",
-    whiteSpace: "nowrap",
+  linkCurrent: {
+    color: FOAM,
+    fontWeight: 700,
+  },
+  cursor: {
+    position: "absolute",
+    left: "1px",
+    top: "50%",
+    marginTop: "-7px",
+    color: MINT,
+  },
+  explore: {
+    color: MINT,
+    fontWeight: 600,
   },
 };

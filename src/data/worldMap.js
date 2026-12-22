@@ -4,18 +4,29 @@ import { projects } from "./projects";
 
 const playableCount = projects.filter((project) => project.playableEmbed).length;
 
+const exhibit = (id, icon, title) => ({
+  id,
+  label: title,
+  icon,
+  banner: { title, detail: projects.find((project) => project.title === title).year },
+  action: { type: "project", title },
+});
+
 /**
  * The world behind the page: islands that spell JASON., with a landmark per
  * stage (src/world).
  *
- * - stages: what's in the world, in tab order. `icon` names the pixel
- *   landmark in world/pixelArt.js that section headings wear. `banner` is the text on the
- *   landmark's hover label. `action` is what clicking the landmark does:
+ * - stages: the main landmarks, in tab order. `icon` names what stands there
+ *   (world/landmarks.js). `banner` is the text on its hover label. `action` is what clicking the landmark does:
  *     { type: "section", target }  scrolls to the section with that id
  *     { type: "link", href }       follows the link
- *     { type: "project", title }   opens that project's popup at its game
+ *     { type: "project", title }   opens that project, at its game if the
+ *                                  stage is `playable`
  *   The section stages, in order, are the stops the character walks between
  *   as the page scrolls.
+ * - exhibits: everything else to walk up to, off the paths: the projects
+ *   that aren't stages. The same shape as stages. Pointing at a project in
+ *   the page's list looks at its place here (placeOf).
  * - paths: which stages are connected. Shared by both layouts.
  * - layouts: where everything goes, per screen shape. `land` is a text grid
  *   from nameIslands.js, '#' for land and '.' for water, one character per
@@ -25,6 +36,7 @@ const playableCount = projects.filter((project) => project.playableEmbed).length
  *   mapGraph.js), or runs straight without any. Where a path crosses water,
  *   the world lays a plank bridge. `campfire` is the cell of
  *   the fire Explore mode can sit at, near the last stop, off the paths.
+ *   `exhibits` are the cells the exhibits stand on.
  *
  * - secret: what Explore mode hides for people who wander. It washes up on
  *   the island of the `island` stage, as far from it as that island goes.
@@ -40,7 +52,7 @@ export const worldMap = {
       id: "about",
       label: "About",
       icon: "house",
-      banner: { title: "Jason's house", detail: "Start here · About me" },
+      banner: { title: "Jason's house", detail: "Start here" },
       action: { type: "section", target: "about" },
     },
     {
@@ -49,7 +61,7 @@ export const worldMap = {
       icon: "tower",
       banner: {
         title: "Experience",
-        detail: `${experience.length} roles · ReliaQuest, AI agents, XR research, web`,
+        detail: `${experience.length} roles in AI agents, XR research and web`,
       },
       action: { type: "section", target: "experience" },
     },
@@ -59,7 +71,7 @@ export const worldMap = {
       icon: "computer",
       banner: {
         title: "Projects",
-        detail: `${projects.length} projects · ${playableCount} playable`,
+        detail: `${projects.length} projects, ${playableCount} playable`,
       },
       action: { type: "section", target: "projects" },
     },
@@ -81,8 +93,9 @@ export const worldMap = {
       id: "ship-happens",
       label: "Ship Happens",
       icon: "ship",
-      banner: { title: "Ship Happens", detail: "★ 1st place · Kiln Game Jam" },
+      banner: { title: "Ship Happens", detail: "Kiln Game Jam" },
       action: { type: "project", title: "Ship Happens" },
+      playable: true,
       needsKeyboard: false,
     },
     {
@@ -91,8 +104,18 @@ export const worldMap = {
       icon: "ring",
       banner: { title: "Shadow Boxing", detail: "2-player boxing prototype" },
       action: { type: "project", title: "Shadow Boxing" },
+      playable: true,
       needsKeyboard: true,
     },
+  ],
+  exhibits: [
+    exhibit("code-injection", "cube", "Real Time Code Injection"),
+    exhibit("spotlight", "board", "Spotlight."),
+    exhibit("sheltering-wings", "birdhouse", "Sheltering Wings"),
+    exhibit("jammed", "spikes", "Jammed!"),
+    exhibit("yappify", "bubbles", "Yappify"),
+    exhibit("wishbone", "wishbone", "Wishbone"),
+    exhibit("this-website", "islands", "This Website"),
   ],
   secret: {
     island: "about",
@@ -140,6 +163,16 @@ export const worldMap = {
       },
       // Inside the bottom of the O, below and left of the mailbox.
       campfire: [72, 29],
+      // Up the S from the computer, then around the O.
+      exhibits: {
+        "code-injection": [60, 27],
+        spotlight: [57, 21],
+        "sheltering-wings": [50, 18],
+        jammed: [47, 11],
+        yappify: [56, 8],
+        wishbone: [68, 18],
+        "this-website": [74, 9],
+      },
     },
     // JA over SON.: along the JA baseline, down to the top of the O, over to
     // the S, then along the SON. baseline.
@@ -164,6 +197,20 @@ export const worldMap = {
       },
       // Up the O's left side, above the mailbox.
       campfire: [27, 46],
+      // Down the S from the computer, then the O.
+      exhibits: {
+        "code-injection": [9, 38],
+        spotlight: [5, 42],
+        "sheltering-wings": [9, 49],
+        jammed: [18, 58],
+        yappify: [7, 61],
+        wishbone: [39, 45],
+        "this-website": [33, 61],
+      },
     },
   },
 };
+
+/** The id of the stage or exhibit that stands for a project, if one does. */
+export const placeOf = (title) =>
+  [...worldMap.stages, ...worldMap.exhibits].find(({ action }) => action.type === "project" && action.title === title)?.id ?? null;

@@ -1,249 +1,157 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ChevronRight } from "lucide-react";
-import ProjectCard from "../components/ProjectCard";
+import { useEffect, useRef } from "react";
+import PixelIcon from "../components/PixelIcon";
 import Section from "../components/Section";
+import { placeOf } from "../data/worldMap";
 import { projects } from "../data/projects";
-import { DITHERED, ditherFrame } from "../ditherFrame";
-import { RULE, tint } from "../palette";
+import { FOAM, HAZE, MINT } from "../palette";
 
-// How many projects show before the rest: the first ones in projects.js, two
-// by two.
-const PREVIEW = 4;
-const GAP = 12;
-
-// On desktop the rest are in a drawer: a tab behind the panel's right edge
-// slides the panel open across the open side of the screen, two rows high,
-// so the page doesn't grow. The first four keep their places (shrinking a
-// little to fit) and the rest fill the columns to their right.
-const DRAWER_ROWS = 2;
-const DRAWER_MS = 450;
-const DRAWER_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
-// Room left between the open drawer and the screen's right edge.
-const DRAWER_MARGIN = 32;
-// Narrower tiles than this don't read, so the drawer gives way to the
-// "Show all" button below (and on phones).
-const MIN_TILE = 190;
-
-// Where each tile sits in the drawer's grid: the first four two by two, the
-// rest down the columns after them.
-function drawerCell(index) {
-  if (index < PREVIEW) return { gridRow: Math.floor(index / 2) + 1, gridColumn: (index % 2) + 1 };
-  const rest = index - PREVIEW;
-  return { gridRow: (rest % DRAWER_ROWS) + 1, gridColumn: 3 + Math.floor(rest / DRAWER_ROWS) };
-}
+// Between one project and the next the pointer crosses nothing; wait this
+// long before the camera gives up and goes back to Jason.
+const LEAVE_MS = 500;
 
 /**
- * The projects as tiles, each opening the project's popup: the first four,
- * then the rest in a drawer that slides out to the right on desktop, or
- * behind a "Show all" button that grows the grid down the page where there
- * isn't room for one.
+ * The projects, one line each. Every one of them stands somewhere on the
+ * islands: pointing at its line (or tabbing to it) sends the camera there
+ * (`onLook`), and clicking opens it. Where the world isn't in view beside the
+ * list (`pictures`), each line has its first screenshot instead.
  */
-export default function Projects({ isPhone, onOpenProject }) {
-  const [open, setOpen] = useState(false);
-  // The drawer's sizes, or null where it doesn't fit; never on phones.
-  const [fit, setFit] = useState(null);
-  const drawer = isPhone ? null : fit;
-  const wrapperRef = useRef(null);
-  const gridBoxRef = useRef(null);
-  const buttonRef = useRef(null);
+export default function Projects({ isPhone, pictures, onLook, onOpenProject }) {
+  const leaving = useRef(0);
+  useEffect(() => () => clearTimeout(leaving.current), []);
 
-  useLayoutEffect(() => {
-    if (isPhone) return;
-    const measure = () => {
-      const wrapper = wrapperRef.current;
-      const box = gridBoxRef.current;
-      if (!wrapper || !box) return;
-      // The panel's frame and padding, both sides.
-      const chrome = wrapper.getBoundingClientRect().width - box.clientWidth;
-      const closed = wrapper.parentElement.clientWidth;
-      const columns = 2 + Math.ceil((projects.length - PREVIEW) / DRAWER_ROWS);
-      const tileClosed = (closed - chrome - GAP) / 2;
-      const room = document.documentElement.clientWidth - wrapper.getBoundingClientRect().left - DRAWER_MARGIN - chrome;
-      const tileOpen = Math.min(tileClosed, Math.floor((room - (columns - 1) * GAP) / columns));
-      setFit(
-        tileOpen >= MIN_TILE
-          ? { closed, content: closed - chrome, open: columns * tileOpen + (columns - 1) * GAP + chrome, columns, tileClosed, tileOpen }
-          : null
-      );
-    };
-    measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, [isPhone]);
-
-  // Escape slides the drawer shut, unless it's closing a popup over it.
-  useEffect(() => {
-    if (!open || !drawer) return;
-    const onKeyDown = (event) => {
-      if (event.key === "Escape" && !document.querySelector('[role="dialog"]')) setOpen(false);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, drawer]);
-
-  const toggleButton = () => {
-    // Collapsing pulls the button up past the hidden tiles. Scroll by the
-    // same amount so it stays under the cursor and the page doesn't jump to
-    // whatever was below.
-    const before = buttonRef.current?.getBoundingClientRect().top;
-    setOpen((all) => !all);
-    if (open) {
-      requestAnimationFrame(() => {
-        const after = buttonRef.current?.getBoundingClientRect().top;
-        if (before !== undefined && after !== undefined) window.scrollBy({ top: after - before, behavior: "instant" });
-      });
-    }
+  const look = (title) => {
+    clearTimeout(leaving.current);
+    if (!pictures) onLook(placeOf(title));
+  };
+  const leave = () => {
+    clearTimeout(leaving.current);
+    leaving.current = setTimeout(() => onLook(null), LEAVE_MS);
   };
 
-  const label = open ? "Show fewer projects" : `Show all ${projects.length} projects`;
-  const shown = drawer || open ? projects : projects.slice(0, PREVIEW);
-  const slide = `${DRAWER_MS}ms ${DRAWER_EASE}`;
-
   return (
-    <div
-      ref={wrapperRef}
-      style={drawer ? { ...styles.drawer, width: `${open ? drawer.open : drawer.closed}px`, transition: `width ${slide}` } : undefined}
-    >
-      <Section id="projects" title="Projects" isPhone={isPhone} style={drawer ? styles.above : undefined}>
-        {/* Held to the shut width, so opening the drawer doesn't rewrap it
-            and shift the tiles below. */}
-        <p style={{ ...styles.intro, ...(drawer ? { maxWidth: `${drawer.content}px` } : {}) }}>
-          A selection of projects I've made, some are marked as playable in-browser games.
-        </p>
-        <div ref={gridBoxRef} style={drawer ? styles.clip : undefined}>
-          <div
-            id="project-grid"
-            style={
-              drawer
-                ? {
-                    ...styles.drawerGrid,
-                    gridTemplateColumns: `repeat(${drawer.columns}, ${open ? drawer.tileOpen : drawer.tileClosed}px)`,
-                    transition: `grid-template-columns ${slide}`,
-                  }
-                : { ...styles.grid, ...(isPhone ? styles.gridPhone : {}) }
-            }
-          >
-            {shown.map((project, index) => (
-              <ProjectCard
-                key={project.title}
-                project={project}
-                isPhone={isPhone}
-                onOpen={onOpenProject}
-                style={
-                  drawer
-                    ? {
-                        ...drawerCell(index),
-                        // The drawer's tiles hide once it's shut, so they
-                        // drop out of the tab order.
-                        ...(index < PREVIEW
-                          ? {}
-                          : { visibility: open ? "visible" : "hidden", transition: `visibility 0s linear ${open ? 0 : DRAWER_MS}ms` }),
-                      }
-                    : undefined
-                }
-              />
-            ))}
-          </div>
-        </div>
-        {!drawer && projects.length > PREVIEW ? (
-          <button
-            ref={buttonRef}
-            type="button"
-            className="pressable"
-            style={styles.more}
-            aria-expanded={open}
-            aria-controls="project-grid"
-            onClick={toggleButton}
-          >
-            {label}
-          </button>
-        ) : null}
-      </Section>
-
-      {drawer ? (
-        <button
-          type="button"
-          className="drawer-tab"
-          style={styles.tab}
-          aria-expanded={open}
-          aria-controls="project-grid"
-          aria-label={label}
-          title={label}
-          onClick={() => setOpen((all) => !all)}
-        >
-          <ChevronRight size={18} aria-hidden="true" style={{ ...styles.arrow, ...(open ? styles.arrowOpen : {}) }} />
-        </button>
-      ) : null}
-    </div>
+    <Section id="projects" title="Projects" isPhone={isPhone}>
+      <p style={styles.intro}>
+        A selection of projects I've made. The ones marked playable run right here in your browser.
+        {pictures ? null : " Each one is out on the islands somewhere: point at it to see where."}
+      </p>
+      <ol style={styles.list}>
+        {projects.map((project) => (
+          <li key={project.title}>
+            <button
+              type="button"
+              className="menu-line"
+              style={{ ...styles.project, ...(pictures ? styles.pictured : {}) }}
+              onPointerEnter={(event) => event.pointerType === "mouse" && look(project.title)}
+              onPointerLeave={leave}
+              onFocus={(event) => event.currentTarget.matches(":focus-visible") && look(project.title)}
+              onBlur={leave}
+              onClick={() => {
+                clearTimeout(leaving.current);
+                onOpenProject(project);
+              }}
+            >
+              {pictures ? (
+                <img src={project.screenshots[0].path} alt="" loading="lazy" style={styles.picture} />
+              ) : (
+                <PixelIcon name="cursor" className="menu-cursor" style={styles.cursor} />
+              )}
+              <span style={styles.words}>
+                <span style={{ ...styles.heading, ...(isPhone ? styles.headingPhone : {}) }}>
+                  <span style={{ ...styles.title, ...(isPhone ? styles.titlePhone : {}) }}>{project.title}</span>
+                  {project.accent ? <span style={styles.playable}>{project.accent}</span> : null}
+                  {!isPhone ? <span style={styles.year}>{project.year}</span> : null}
+                </span>
+                <span style={styles.description}>{project.description}</span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ol>
+    </Section>
   );
 }
 
-// How much of the tab hides behind the panel. It's the panel's own dark
-// surface and dithered edge (the nav's depth), so it reads as part of it.
-const TAB_TUCK = 26;
-
 const styles = {
-  // Wider than the column it sits in when open; the panel stacks above the
-  // tab, which pokes out from behind its right edge.
-  drawer: {
-    position: "relative",
-  },
-  above: {
-    position: "relative",
-    zIndex: 10,
-  },
   intro: {
+    maxWidth: "34em",
     marginBottom: "18px",
-    color: tint(36, 91, 0.74),
+    textWrap: "pretty",
   },
-  grid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-    gap: `${GAP}px`,
+  list: {
+    listStyle: "none",
+    margin: 0,
+    padding: 0,
   },
-  gridPhone: {
-    gap: "8px",
-  },
-  // The drawer's columns run past the panel while it's shut; this clips them.
-  clip: {
-    overflow: "hidden",
-  },
-  drawerGrid: {
-    display: "grid",
-    gridTemplateRows: `repeat(${DRAWER_ROWS}, auto)`,
-    gap: `${GAP}px`,
-  },
-  more: {
+  project: {
+    position: "relative",
     display: "block",
     width: "100%",
-    marginTop: "12px",
-    padding: "12px",
-    border: `1px solid ${RULE}`,
-    background: "transparent",
-    color: tint(50, 94, 0.9),
+    padding: "11px 0",
+    border: "none",
+    background: "none",
+    color: FOAM,
+    font: "inherit",
+    textAlign: "left",
     cursor: "pointer",
-    fontSize: "0.88rem",
   },
-  tab: {
+  pictured: {
+    display: "grid",
+    gridTemplateColumns: "104px minmax(0, 1fr)",
+    columnGap: "16px",
+    alignItems: "start",
+    padding: "12px 0",
+  },
+  picture: {
+    width: "104px",
+    aspectRatio: "4 / 3",
+    objectFit: "cover",
+  },
+  // Hangs in the margin, by the line it's on.
+  cursor: {
     position: "absolute",
-    top: "50%",
-    left: `calc(100% - ${TAB_TUCK}px)`,
-    zIndex: 1,
+    left: "-22px",
+    top: "22px",
+    color: MINT,
+  },
+  words: {
+    display: "block",
+    minWidth: 0,
+  },
+  heading: {
     display: "flex",
-    alignItems: "center",
-    justifyContent: "flex-end",
-    width: `${TAB_TUCK + 30}px`,
-    height: "84px",
-    ...ditherFrame(3, 3),
-    padding: DITHERED ? 0 : "0 6px 0 0",
-    color: tint(60, 88),
-    cursor: "pointer",
-    pointerEvents: "auto",
+    flexWrap: "wrap",
+    alignItems: "baseline",
+    gap: "0 14px",
   },
-  arrow: {
-    transition: `transform ${DRAWER_MS}ms ${DRAWER_EASE}`,
+  headingPhone: {
+    gap: "0 10px",
   },
-  arrowOpen: {
-    transform: "rotate(180deg)",
+  title: {
+    fontSize: "1.5rem",
+    fontWeight: 700,
+    lineHeight: 1.25,
+    letterSpacing: "-0.01em",
+  },
+  titlePhone: {
+    fontSize: "1.12rem",
+  },
+  playable: {
+    fontSize: "0.92rem",
+    fontWeight: 600,
+    color: MINT,
+  },
+  description: {
+    display: "block",
+    marginTop: "2px",
+    fontSize: "0.92rem",
+    lineHeight: 1.45,
+    color: HAZE,
+    textWrap: "balance",
+  },
+  year: {
+    marginLeft: "auto",
+    fontSize: "0.86rem",
+    whiteSpace: "nowrap",
+    color: HAZE,
   },
 };

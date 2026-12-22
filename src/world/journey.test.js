@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FRAME_Y, blendPoses, followPose, journeyAt, overviewPose } from "./journey";
+import { FOV, FRAME_Y, blendPoses, followPose, journeyAt, overviewPose } from "./journey";
 
 // A page like the site's: a first screen, four sections with gaps between
 // them, and a last screen after Contact.

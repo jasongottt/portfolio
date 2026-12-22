@@ -7,9 +7,10 @@ import {
   pathsAt,
   route,
 } from "../world/mapGraph";
-import { SPRITES } from "../world/pixelArt";
+import { LANDMARKS } from "../world/landmarks";
+import { landmarkCell } from "../world/walkable";
 import { projects } from "./projects";
-import { worldMap } from "./worldMap";
+import { placeOf, worldMap } from "./worldMap";
 
 // The ids the page sections render with (sections/*.jsx).
 const SECTION_IDS = ["about", "experience", "projects", "contact"];
@@ -24,8 +25,8 @@ describe("stages", () => {
   });
 
   it("each have a landmark that exists", () => {
-    for (const stage of worldMap.stages) {
-      expect(Object.keys(SPRITES), stage.id).toContain(stage.icon);
+    for (const stage of [...worldMap.stages, ...worldMap.exhibits]) {
+      expect(Object.keys(LANDMARKS), stage.id).toContain(stage.icon);
     }
   });
 
@@ -51,6 +52,19 @@ describe("stages", () => {
     for (const id of stageIds) {
       expect(route(worldMap, worldMap.start, id), id).not.toBeNull();
     }
+  });
+});
+
+describe("exhibits", () => {
+  it("give every project a place on the islands, and only one", () => {
+    const places = projects.map((project) => placeOf(project.title));
+    expect(places).not.toContain(null);
+    expect(new Set(places).size).toBe(projects.length);
+  });
+
+  it("don't share an id with a stage", () => {
+    const ids = [...stageIds, ...worldMap.exhibits.map((exhibit) => exhibit.id)];
+    expect(new Set(ids).size).toBe(ids.length);
   });
 });
 
@@ -80,6 +94,20 @@ describe.each(Object.entries(worldMap.layouts))("%s layout", (name, layout) => {
   it("puts every stage on land", () => {
     for (const [id, [col, row]] of Object.entries(layout.stages)) {
       expect(land.isLand(col, row), `${id} at [${col}, ${row}]`).toBe(true);
+    }
+  });
+
+  it("stands every exhibit on land, clear of the paths and everything else", () => {
+    const onPath = worldMap.paths.flatMap((path) => pathCells(layout, path));
+    const taken = [...Object.values(layout.stages).map((cell) => landmarkCell(land, cell)), layout.campfire];
+    const gap = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]));
+    for (const { id } of worldMap.exhibits) {
+      const cell = layout.exhibits[id];
+      expect(cell, id).toBeDefined();
+      expect(land.isLand(...cell), id).toBe(true);
+      expect(Math.min(...onPath.map((other) => gap(cell, other))), `${id} to the nearest path`).toBeGreaterThanOrEqual(3);
+      expect(Math.min(...taken.map((other) => gap(cell, other))), `${id} to its nearest neighbor`).toBeGreaterThanOrEqual(4);
+      taken.push(cell);
     }
   });
 

@@ -1,23 +1,20 @@
 /**
- * Palette helpers. Every accent on the site is the same hue at a different
- * lightness and alpha, so they all resolve from --hue (index.css): the
- * indigo of the world's dusk sea. --sat scales the saturation.
+ * The page's colors, from the world's own ramps (world/dusk.js). Text sits
+ * straight on the sea, which goes dark behind it (world/dither.js), so there
+ * are no surfaces here: only what's written on the water. index.css repeats
+ * the few its hover states need.
  */
-export const tint = (saturation, lightness, alpha) =>
-  `hsl(var(--hue) calc(${saturation}% * var(--sat)) ${lightness}%${
-    alpha === undefined ? "" : ` / ${alpha}`
-  })`;
+import { FOLIAGE_RAMP, SEA_RAMP } from "./world/dusk";
 
-/**
- * Panel and page grounds. These take the hue but skip the saturation scaling:
- * at 2-7% lightness the tint is barely perceptible, and trimming it further
- * would just flatten every palette to the same black.
- */
-export const shade = (saturation, lightness, alpha) =>
-  `hsl(var(--hue) ${saturation}% ${lightness}%${
-    alpha === undefined ? "" : ` / ${alpha}`
-  })`;
+export { GOLD, MINT } from "./world/dusk";
 
-export const RULE = tint(50, 80, 0.18);
-export const RULE_SOFT = tint(50, 80, 0.1);
-export const PANEL_BG = shade(27, 4, 0.58);
+export const FOAM = "#e9eff8";
+// Quieter: dates, captions, asides.
+export const HAZE = SEA_RAMP[5];
+// The autumn leaves' orange, for small marks.
+export const LEAF = FOLIAGE_RAMP[4];
+
+// The dark water itself, for the few things that need something behind them.
+export const NIGHT = SEA_RAMP[1];
+export const DEEP = SEA_RAMP[0];
+export const deep = (alpha) => `rgb(7 6 26 / ${alpha})`;

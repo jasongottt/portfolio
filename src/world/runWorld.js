@@ -1,14 +1,18 @@
 import * as THREE from "three";
 import { THROW_FRAME, createCharacter } from "./character";
-import { createDither } from "./dither";
+import { NIGHT_BANDS, createDither } from "./dither";
 import { FOV, FRAME_Y, blendPoses, followPose, groundAim, journeyAt, overviewPose } from "./journey";
 import { layoutFor } from "./nameplate";
 import { HERO_SHEET, RELEASE_FRAME } from "./heroSprite";
 import { buildWorld } from "./scene";
 
-// Screen pixels per world pixel. Phones get finer pixels, or the letters
-// turn to mush on a small screen.
-const pixelSizeFor = (width) => (width < 700 ? 2 : 3);
+// Canvas pixels per CSS pixel: the screen's own resolution, up to 2x.
+const canvasRatio = () => Math.min(2, window.devicePixelRatio || 1);
+// CSS pixels per world pixel. Phones get finer pixels, or the letters turn to
+// mush on a small screen. It's about this many, but always a whole number of
+// canvas pixels: at 125% scaling, say, 3 would be 3.75 of them, and world
+// pixels of uneven widths weave a plaid through the dither.
+const pixelSizeFor = (width) => Math.round((width < 700 ? 2 : 3) * canvasRatio()) / canvasRatio();
 // How quickly things catch up with where they should be, per second.
 const CAMERA_RATE = 4;
 const WALK_RATE = 6;
@@ -25,14 +29,15 @@ const MARKER_DROP = 12;
 // middle of that room, and each walk takes this share of a screen of
 // scrolling. Without it (phones), the walks happen in the gaps.
 const MIN_OPEN_SIDE = 0.3;
-const WALK_SPAN = 0.8;
+const WALK_SPAN = 0.6;
 
 // Explore mode: walking speed in cells per second, how close (in cells) a
-// spot has to be to visit (a stage, from further off, unless there's a beach
-// to skip stones from underfoot), and how far feet keep from the water's
-// edge.
+// spot has to be to visit (an exhibit, which is too big to get any closer to,
+// from its edge; a stage, from further off, unless there's a beach to skip
+// stones from underfoot), and how far feet keep from the water's edge.
 const EXPLORE_SPEED = 5.5;
 const NEAR = 1.6;
+const NEAR_EXHIBIT = 3.5;
 const NEAR_STAGE = 3;
 const EDGE = 0.3;
 // Running: exploring, holding Shift or heading somewhere at least
@@ -55,6 +60,19 @@ const HERO_TALL = (HERO_SHEET.figure / HERO_SHEET.cell[1]) * 1.06;
 // Sitting by the campfire, the camera comes this share of the way in, and
 // looks between the character and the fire.
 const FIRESIDE_ZOOM = 0.4;
+// Looking at a landmark (lookAt), the camera comes this share of the way in.
+const LOOK_ZOOM = 0.22;
+// The dark behind the page's text (dither.js), in CSS pixels: how far past
+// the text a column of it reaches, and fades over; how far past a section's
+// top and bottom, on phones, and how close two sections are to share one
+// patch; and how deep the strip behind the menu is. It comes and goes at
+// NIGHT_RATE a second.
+const NIGHT_REACH = 12;
+const NIGHT_FADE = 130;
+const NIGHT_PAD = 14;
+const NIGHT_JOIN = 160;
+const NIGHT_MENU = 104;
+const NIGHT_RATE = 7;
 // While a skipped stone is in the air, the camera looks this share of the
 // way from the character to it. The character's throw (the swing, then the
 // follow-through, held) takes THROW_SECONDS; the stone leaves his hand on
@@ -90,18 +108,20 @@ const smoothstep = (t) => t * t * (3 - 2 * t);
  * moved by writing their styles directly, so React never re-renders for it.
  *
  * - map, stops: worldMap.js, and the stage ids the character walks between.
- * - sections: the page section for each stop, in the same order.
- * - landmarks: a Map from stage id to the element placed over its landmark.
+ * - sections: the part of the page for each stop, in the same order.
+ * - texts: every block of text on the page, for the world to go dark behind.
+ * - landmarks: a Map from stage or exhibit id to the element placed over its
+ *   landmark.
  * - layer: gets data-settled="true" while the camera rests on the overview,
  *   which shows the circles under the landmarks (index.css).
- * - titleBlock, surname, intro, invite: what's under the word. The block is
+ * - titleBlock, surname, invite: what's under the word. The block is
  *   placed under the word in the overview; the rest fade in only once the
- *   camera has settled there: the intro only at the top of the page, the
- *   invitation to explore only at the end.
+ *   camera has settled there, the invitation to explore only at the end of
+ *   the page.
  * - hero: the element placed over the character, his click target (poke()).
  * - onNear: in Explore mode, called with the id of the spot the character
- *   is close enough to visit (a stage id, "secret", "campfire" or
- *   "skipping"), or null.
+ *   is close enough to visit (a stage or exhibit id, "secret", "campfire"
+ *   or "skipping"), or null.
  * - onActivity: in Explore mode, called with what the character is doing at
  *   a spot: "campfire" (sitting by it), "skipping" (at the water's edge,
  *   ready to throw), or null.
@@ -112,17 +132,20 @@ const smoothstep = (t) => t * t * (3 - 2 * t);
  * the scroll: arrow keys or WASD, or walkTo() a point on screen. It can
  * startActivity() at the campfire or on any beach, and throwStone()
  * there.
+ *
+ * lookAt() points the camera at a landmark instead of the character, and
+ * setPanel() makes room for something open over the page beside it.
  */
 export function runWorld({
   canvas,
   map,
   stops,
   sections,
+  texts,
   landmarks,
   layer,
   titleBlock,
   surname,
-  intro,
   invite,
   hero,
   onNear,
@@ -134,6 +157,9 @@ export function runWorld({
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "low-power" });
   renderer.setPixelRatio(1);
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+  renderer.shadowMap.enabled = true;
+  // Hardly any of it moves, so it's only drawn again when asked (scene.js).
+  renderer.shadowMap.autoUpdate = false;
 
   const dither = createDither(renderer);
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 1000);
@@ -143,6 +169,7 @@ export function runWorld({
   const heroScene = new THREE.Scene();
   heroScene.add(character.sprite);
 
+
   let world = null;
   let layoutName = null;
   let overview = null;
@@ -150,6 +177,15 @@ export function runWorld({
   let frameId = 0;
   let lastTime = 0;
   let reducedMotion = false;
+
+  // The landmark the camera's on instead of the character, by id, and what's
+  // open over the page beside it.
+  let looking = null;
+  let panel = null;
+  // Stopping, once everything has settled where it's going.
+  let pausing = false;
+  // How dark it is now: [the column, the bands, the strip behind the menu].
+  const dark = [0, 0, 0];
 
   let snap = true;
   let drawn = false;
@@ -271,15 +307,14 @@ export function runWorld({
     return explorer.x !== start[0] || explorer.z !== start[1];
   }
 
-  // The closest spot within `reach` cells of the explorer (only stages, if
-  // `stagesOnly`), if any.
-  function closestSpot(reach, stagesOnly) {
+  // The closest spot the explorer is within reach of, if any: `reachOf` says
+  // how many cells off each can be.
+  function closestSpot(reachOf) {
     let best = null;
-    let bestGap = reach;
+    let bestGap = Infinity;
     for (const spot of world.spots) {
-      if (stagesOnly && !spot.stage) continue;
       const gap = Math.hypot(spot.x - explorer.x, spot.z - explorer.z);
-      if (gap < bestGap) {
+      if (gap < reachOf(spot) && gap < bestGap) {
         best = spot.id;
         bestGap = gap;
       }
@@ -291,15 +326,15 @@ export function runWorld({
   // skip stones from; failing that, a stage further off.
   function spotNearby() {
     return (
-      closestSpot(NEAR, false) ??
+      closestSpot((spot) => (spot.exhibit ? NEAR_EXHIBIT : NEAR)) ??
       (activity === "skipping" || world.beachAt(explorer.x, explorer.z) ? "skipping" : null) ??
-      closestSpot(NEAR_STAGE, true)
+      closestSpot((spot) => (spot.stage ? NEAR_STAGE : 0))
     );
   }
 
   const onKey = (event) => {
     const key = EXPLORE_KEYS[event.code];
-    if (!exploring || !key || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (!exploring || panel || !key || event.metaKey || event.ctrlKey || event.altKey) return;
     // (Shift on its own does nothing to prevent, and Shift+Tab should still
     // move focus.)
     if (key !== "run") event.preventDefault();
@@ -330,11 +365,11 @@ export function runWorld({
     const pixels = [Math.ceil(width / pixelSize), Math.ceil(height / pixelSize)];
     // The world is drawn a pixel per world pixel, then blown up onto a canvas
     // at the screen's own resolution (up to 2x), where Jason is drawn too.
-    const ratio = Math.min(2, window.devicePixelRatio || 1);
+    const ratio = canvasRatio();
     renderer.setSize(Math.round(pixels[0] * pixelSize * ratio), Math.round(pixels[1] * pixelSize * ratio), false);
     canvas.style.width = `${pixels[0] * pixelSize}px`;
     canvas.style.height = `${pixels[1] * pixelSize}px`;
-    dither.setSize(pixels[0], pixels[1], pixelSize * ratio);
+    dither.setSize(pixels[0], pixels[1], Math.round(pixelSize * ratio));
 
     camera.aspect = width / height;
     frameAt(0.5);
@@ -366,9 +401,14 @@ export function runWorld({
   // `markers`: place the buttons on the circles rather than the landmarks.
   function placeLandmarks(width, height, markers) {
     right.setFromMatrixColumn(camera.matrixWorld, 0);
-    for (const { stage, anchor, foot, size: span } of world.landmarks) {
+    for (const { stage, exhibit, anchor, foot, size: span } of world.landmarks) {
       const element = landmarks.get(stage.id);
       if (!element) continue;
+      // Pulled back there's only room to mark the stages.
+      if (exhibit && markers) {
+        element.style.visibility = "hidden";
+        continue;
+      }
       projected.set(...(markers ? foot : anchor)).project(camera);
       if (projected.z > 1 || Math.abs(projected.x) > 1.1 || Math.abs(projected.y) > 1.1) {
         element.style.visibility = "hidden";
@@ -377,7 +417,9 @@ export function runWorld({
       let side = MARKER_SIZE;
       if (!markers) {
         edge.set(...anchor).addScaledVector(right, span / 2).project(camera);
-        side = Math.min(BUTTON_SIZE[1], Math.max(BUTTON_SIZE[0], Math.abs(edge.x - projected.x) * width));
+        side = Math.max(BUTTON_SIZE[0], Math.abs(edge.x - projected.x) * width);
+        // (Unless it's what the camera has come right up to.)
+        if (stage.id !== looking) side = Math.min(BUTTON_SIZE[1], side);
       }
       const x = ((projected.x + 1) / 2) * width - side / 2;
       const y = ((1 - projected.y) / 2) * height - side / 2 + (markers ? MARKER_DROP : 0);
@@ -386,6 +428,36 @@ export function runWorld({
       element.style.height = `${side}px`;
       element.style.transform = `translate(${x}px, ${y}px)`;
     }
+  }
+
+  // Eases the dark behind the text toward where the page has it: a column
+  // down the side if the page leaves the rest open, otherwise a band behind
+  // each block of text. Returns whether it's settled.
+  function fallNight({ column, open, blocks, away, menu, delta }) {
+    const height = parseFloat(canvas.style.height);
+    const pixel = pixelSizeFor(size[0]);
+    const { uNightColumn, uNightBands, uNightTop } = dither.night;
+    const goals = [open ? away : 0, open ? 0 : away, menu ? 1 : 0];
+    const amount = snap || reducedMotion ? 1 : 1 - Math.exp(-NIGHT_RATE * delta);
+    let settled = true;
+    goals.forEach((goal, i) => {
+      dark[i] += (goal - dark[i]) * amount;
+      if (Math.abs(goal - dark[i]) < 0.004) dark[i] = goal;
+      else settled = false;
+    });
+    uNightColumn.value.set((column.right + NIGHT_REACH) / pixel, NIGHT_FADE / pixel, dark[0]);
+    uNightBands.value.forEach((band, i) => {
+      const block = blocks[i];
+      if (!block) {
+        band.z = 0;
+        return;
+      }
+      const next = blocks[i + 1];
+      const bottom = next && next.top - block.bottom < NIGHT_JOIN ? next.top : block.bottom + NIGHT_PAD;
+      band.set((height - bottom) / pixel, (height - block.top + NIGHT_PAD) / pixel, dark[1]);
+    });
+    uNightTop.value.set(NIGHT_MENU / pixel, dark[2]);
+    return settled;
   }
 
   // His click target, over him on screen; only up close (`visible`).
@@ -431,7 +503,8 @@ export function runWorld({
       const rect = section.getBoundingClientRect();
       return { top: rect.top + scrollY, bottom: rect.bottom + scrollY };
     });
-    const column = sections[0].getBoundingClientRect();
+    const column = (panel ?? sections[0]).getBoundingClientRect();
+    const blocks = (panel ? [panel] : texts).slice(0, NIGHT_BANDS).map((text) => text.getBoundingClientRect());
     if (width !== size[0] || height !== size[1]) resize(width, height);
 
     // The open side of the screen, if the page leaves one.
@@ -479,11 +552,17 @@ export function runWorld({
     // The camera: the follow pose and the overview, blended by the journey.
     // Exploring, it just follows, centered, since the page is out of the way;
     // by the campfire, it comes in close, and it watches a skipped stone go.
-    const pulledBack = exploring ? 0 : smoothstep(journey.overview);
-    let pose = blendPoses(followPose(point, width / height), overview, pulledBack);
+    // Pointed at a landmark, it goes there instead.
+    const looked = looking && world.landmarks.find(({ stage }) => stage.id === looking);
+    const pulledBack = exploring || looked ? 0 : smoothstep(journey.overview);
+    let pose = blendPoses(followPose(looked ? looked.foot : point, width / height), overview, pulledBack);
     const sitting = activity === "campfire";
     const stone = activity === "skipping" ? world.skipping.stoneAt() : null;
-    if (sitting) {
+    if (looked) {
+      const target = [looked.foot[0], looked.foot[1] + 1.6, looked.foot[2]];
+      const back = pose.position.map((v, i) => (v - pose.target[i]) * (1 - LOOK_ZOOM));
+      pose = { position: target.map((v, i) => v + back[i]), target };
+    } else if (sitting) {
       const { fire } = world.campfire;
       const between = [(point[0] + fire[0]) / 2, point[1] + 0.8, (point[2] + fire[2]) / 2];
       const back = pose.position.map((v, i) => (v - pose.target[i]) * (1 - FIRESIDE_ZOOM));
@@ -492,7 +571,7 @@ export function runWorld({
       const shift = [(stone[0] - point[0]) * FOLLOW_STONE, 0, (stone[2] - point[2]) * FOLLOW_STONE];
       pose = { position: pose.position.map((v, i) => v + shift[i]), target: pose.target.map((v, i) => v + shift[i]) };
     }
-    const followX = open && !exploring ? openCenter / width : 0.5;
+    const followX = open && (!exploring || panel) ? openCenter / width : 0.5;
     frameAt(followX + (0.5 - followX) * pulledBack);
     goalPosition.set(...pose.position);
     goalTarget.set(...pose.target);
@@ -549,14 +628,22 @@ export function runWorld({
 
     const settled =
       !exploring &&
+      !looked &&
       journey.overview >= 1 &&
       cameraPosition.distanceTo(overviewPosition) < overviewPosition.y * 0.01;
     show(surname, settled);
     if (layer.dataset.settled !== String(settled)) layer.dataset.settled = String(settled);
-    show(intro, settled && scrollY < height);
     show(invite, settled && scrollY >= height);
-    if (!exploring) placeLandmarks(width, height, journey.overview > 0.5);
+    if (!exploring) placeLandmarks(width, height, !looked && journey.overview > 0.5);
     placeHero(width, height, exploring || journey.overview < 0.5);
+    const nightSettled = fallNight({
+      column,
+      open,
+      blocks,
+      away: panel ? 1 : exploring ? 0 : 1 - smoothstep(Math.max(0, journey.overview * 1.5 - 0.5)),
+      menu: !panel && !exploring && scrollY > height * 0.6,
+      delta,
+    });
 
     // Fog starts past whatever the camera is looking at, so the horizon
     // dissolves but the subject never does.
@@ -570,12 +657,14 @@ export function runWorld({
       world.skipping.throwStone(skipFrom, skipHeading, skips, now / 1000, false, handlers);
     }
     world.tick(reducedMotion ? 0 : now / 1000, camera, reducedMotion, point);
+    if (world.shadowsMoved(now / 1000, camera, reducedMotion)) renderer.shadowMap.needsUpdate = true;
     dither.render(world.scene, camera);
     renderer.autoClear = false;
     renderer.render(heroScene, camera);
     renderer.autoClear = true;
     resting =
       !walking &&
+      nightSettled &&
       cameraPosition.distanceToSquared(goalPosition) < 1e-4 &&
       cameraTarget.distanceToSquared(goalTarget) < 1e-4;
     if (!drawn) {
@@ -583,6 +672,10 @@ export function runWorld({
       onFirstFrame?.();
     }
     snap = false;
+    if (pausing && resting) {
+      cancelAnimationFrame(frameId);
+      frameId = 0;
+    }
   }
 
   const onContextLost = (event) => {
@@ -601,11 +694,27 @@ export function runWorld({
   start();
 
   return {
-    /** Stops drawing, for while a popup covers the page. */
+    /**
+     * Stops drawing once everything has settled, for while something covers
+     * the world or a game needs the machine.
+     */
     setPaused(paused) {
-      if (!paused) return start();
-      cancelAnimationFrame(frameId);
-      frameId = 0;
+      pausing = paused;
+      if (!paused) start();
+    },
+    /** Points the camera at a stage or exhibit, by id, or (null) back at the character. */
+    lookAt(id) {
+      looking = id;
+      if (!pausing) start();
+    },
+    /**
+     * An element open over the page, which hides meanwhile: the camera frames
+     * things beside it, and it's dark behind it. Null when it closes.
+     */
+    setPanel(element) {
+      panel = element;
+      held.clear();
+      if (element) explorer.route = [];
     },
     /** Jumps instead of easing, and stills the sea. */
     setReducedMotion(value) {

@@ -1,10 +1,13 @@
 import { useEffect, useRef } from "react";
-import { RULE, shade, tint } from "../palette";
 import { worldMap } from "../data/worldMap";
-import { MINT } from "./dusk";
+import { DEEP, FOAM, HAZE, LEAF, MINT, NIGHT } from "../palette";
 import { SWEET, meterAt } from "./skipStones";
 
-const VERB = { section: "Visit", link: "Open", project: "Play" };
+// What the button says at each stage and exhibit.
+const invitation = ({ action, playable, banner }) => {
+  const verb = action.type === "link" ? "Open" : action.type === "section" ? "Visit" : playable ? "Play" : "Look at";
+  return `${verb} ${banner.title}`;
+};
 
 const skipsText = (count) => `${count} ${count === 1 ? "skip" : "skips"}`;
 
@@ -40,18 +43,18 @@ function SkipMeter({ since }) {
 /**
  * Explore mode's controls over the world: Leave, in the nav's corner, and
  * when the character is close to something, a button to visit it, popping
- * up along the bottom. `near` is a stage id, "secret", "campfire",
+ * up along the bottom. `near` is a stage or exhibit id, "secret", "campfire",
  * "skipping", or null. `activity` is what the character is doing at a spot
  * (runWorld.js): by the campfire, the button gets up again; at the beach,
  * `skip` is the skipping game (its meter and count show over the button),
  * and `best` the best throw yet.
  */
 export function ExploreHud({ hudRef, isPhone, near, activity, skip, best, onVisit, onLeave }) {
-  const stage = worldMap.stages.find((s) => s.id === near);
+  const place = [...worldMap.stages, ...worldMap.exhibits].find((s) => s.id === near);
   const prompt =
     activity === "campfire" ? { verb: "Get up" }
     : activity === "skipping" && skip ? skippingPrompt(skip, best)
-    : stage ? { verb: `${VERB[stage.action.type]} ${stage.banner.title}` }
+    : place ? { verb: invitation(place) }
     : near === "secret" ? { verb: "Read the note" }
     : near === "campfire" ? { verb: "Sit by the fire" }
     : near === "skipping" ? { verb: "Skip a stone" }
@@ -61,7 +64,7 @@ export function ExploreHud({ hudRef, isPhone, near, activity, skip, best, onVisi
     <div ref={hudRef} tabIndex={-1} role="region" aria-label="Explore mode" style={styles.hud}>
       <button
         type="button"
-        className="pressable"
+        className="button"
         style={{ ...styles.leave, ...styles.corner, ...(isPhone ? styles.cornerPhone : {}) }}
         onClick={onLeave}
       >
@@ -79,9 +82,9 @@ export function ExploreHud({ hudRef, isPhone, near, activity, skip, best, onVisi
               </p>
             ) : null}
             {prompt.verb ? (
-              <button type="button" className="pressable" style={styles.visit} onClick={() => onVisit(near)}>
+              <button type="button" className="button" style={styles.visit} onClick={() => onVisit(near)}>
                 {prompt.verb}
-                {!isPhone ? <kbd style={styles.kbd}>↵</kbd> : null}
+                {!isPhone ? <kbd style={styles.kbd}>Enter</kbd> : null}
               </button>
             ) : null}
           </div>
@@ -100,12 +103,12 @@ export function ExploreNote({ onAction, onClose }) {
         {title}
       </p>
       <p style={styles.noteText}>{text}</p>
-      <p style={styles.noteSign}>— {sign}</p>
+      <p style={styles.noteSign}>{sign}</p>
       <div style={styles.noteActions}>
-        <button type="button" className="pressable" style={styles.visit} onClick={onAction} autoFocus>
-          {action.label} →
+        <button type="button" className="button" style={styles.noteAction} onClick={onAction} autoFocus>
+          {action.label}
         </button>
-        <button type="button" className="pressable" style={styles.leave} onClick={onClose}>
+        <button type="button" className="text-link" style={styles.noteClose} onClick={onClose}>
           Close
         </button>
       </div>
@@ -113,22 +116,22 @@ export function ExploreNote({ onAction, onClose }) {
   );
 }
 
+// A patch of dark water, for what has to be read over the lit world.
 const plate = {
-  border: `1px solid ${RULE}`,
-  backgroundColor: shade(27, 4, 0.92),
-  backdropFilter: "blur(10px)",
+  border: "none",
+  backgroundColor: NIGHT,
+  color: FOAM,
   pointerEvents: "auto",
 };
 
 const button = {
   display: "inline-flex",
   alignItems: "center",
-  gap: "8px",
-  padding: "8px 12px",
-  fontFamily: "var(--mono)",
-  fontSize: "0.72rem",
-  letterSpacing: "0.06em",
-  textTransform: "uppercase",
+  gap: "10px",
+  padding: "9px 16px 10px",
+  fontSize: "0.95rem",
+  fontWeight: 600,
+  lineHeight: 1.3,
   cursor: "pointer",
   whiteSpace: "nowrap",
 };
@@ -142,47 +145,46 @@ const styles = {
     outline: "none",
   },
   corner: {
-    ...plate,
     position: "absolute",
-    top: "14px",
-    right: "16px",
+    top: "16px",
+    right: "18px",
   },
   cornerPhone: {
-    top: "10px",
-    right: "12px",
+    top: "12px",
+    right: "14px",
   },
   prompt: {
     position: "absolute",
     left: 0,
     right: 0,
-    bottom: "24px",
+    bottom: "32px",
     display: "flex",
     justifyContent: "center",
     pointerEvents: "none",
   },
   promptPhone: {
-    bottom: "16px",
+    bottom: "24px",
   },
   pop: {
     display: "flex",
     flexDirection: "column",
     alignItems: "center",
-    gap: "8px",
+    gap: "16px",
   },
   // The skipping meter or count, over the button.
   tag: {
     ...plate,
     display: "flex",
     alignItems: "center",
-    gap: "10px",
+    gap: "12px",
     margin: 0,
-    padding: "7px 12px",
-    fontFamily: "var(--mono)",
-    fontSize: "0.78rem",
-    color: tint(50, 97),
+    padding: "8px 14px",
+    fontSize: "0.95rem",
+    fontWeight: 600,
   },
   aside: {
-    color: tint(37, 86, 0.6),
+    fontWeight: 400,
+    color: HAZE,
   },
   accent: {
     color: MINT,
@@ -191,9 +193,8 @@ const styles = {
     position: "relative",
     display: "block",
     width: "clamp(110px, 30vw, 200px)",
-    height: "10px",
-    border: `1px solid ${RULE}`,
-    backgroundColor: shade(27, 4),
+    height: "12px",
+    backgroundColor: "#2f4a7c",
   },
   sweet: {
     position: "absolute",
@@ -202,35 +203,29 @@ const styles = {
     left: `${(0.5 - SWEET) * 100}%`,
     width: `${SWEET * 200}%`,
     backgroundColor: MINT,
-    opacity: 0.55,
   },
   marker: {
     position: "absolute",
-    top: "-5px",
-    bottom: "-5px",
+    top: "-6px",
+    bottom: "-6px",
     left: 0,
-    width: "4px",
-    marginLeft: "-2px",
-    backgroundColor: "var(--accent-warm)",
+    width: "6px",
+    marginLeft: "-3px",
+    backgroundColor: FOAM,
   },
   visit: {
     ...button,
-    border: "1px solid var(--accent-warm)",
-    backgroundColor: "var(--accent-warm)",
-    color: shade(26, 4),
-    boxShadow: "0 6px 18px rgba(4, 3, 16, 0.5)",
-    pointerEvents: "auto",
+    ...plate,
   },
   leave: {
     ...button,
-    border: `1px solid ${RULE}`,
-    backgroundColor: "transparent",
-    color: tint(50, 94),
+    ...plate,
   },
   kbd: {
-    fontFamily: "var(--mono)",
-    fontSize: "0.66rem",
-    opacity: 0.6,
+    fontFamily: "inherit",
+    fontSize: "0.8rem",
+    fontWeight: 400,
+    color: HAZE,
   },
   note: {
     ...plate,
@@ -239,31 +234,35 @@ const styles = {
     left: "50%",
     transform: "translate(-50%, -50%)",
     width: "min(420px, calc(100% - 32px))",
-    padding: "24px 26px",
-    boxSizing: "border-box",
+    padding: "26px 28px 28px",
   },
   noteTitle: {
-    margin: "0 0 12px",
-    fontFamily: "var(--mono)",
-    fontSize: "0.7rem",
-    letterSpacing: "0.14em",
-    textTransform: "uppercase",
-    color: MINT,
+    margin: "0 0 10px",
+    fontSize: "1.12rem",
+    fontWeight: 700,
   },
   noteText: {
     margin: 0,
-    fontSize: "1rem",
     lineHeight: 1.6,
-    color: tint(50, 94, 0.9),
   },
   noteSign: {
-    margin: "10px 0 20px",
-    fontFamily: "var(--heading)",
-    fontSize: "1.1rem",
-    color: "var(--accent-warm)",
+    margin: "10px 0 22px",
+    fontWeight: 600,
+    color: LEAF,
   },
   noteActions: {
     display: "flex",
-    gap: "8px",
+    alignItems: "center",
+    gap: "18px",
+  },
+  noteAction: {
+    ...button,
+    border: "none",
+    backgroundColor: MINT,
+    color: DEEP,
+  },
+  noteClose: {
+    fontSize: "0.95rem",
+    fontWeight: 600,
   },
 };

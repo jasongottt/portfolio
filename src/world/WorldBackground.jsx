@@ -1,8 +1,8 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useReducedMotion } from "motion/react";
 import { worldMap } from "../data/worldMap";
-import { RULE, shade, tint } from "../palette";
-import { HeroIntro } from "../sections/Hero";
+import Lettering from "../components/Lettering";
+import { FOAM, HAZE } from "../palette";
 import { LAND_RAMP, MINT, SEA_AVERAGE, SEA_RAMP } from "./dusk";
 import { ExploreHud, ExploreNote } from "./ExploreHud";
 import { nameplate } from "./nameplate";
@@ -10,6 +10,8 @@ import { meterAt, skipsFor } from "./skipStones";
 
 // The stops the character walks between: one per page section, in order.
 const STOPS = worldMap.stages.filter((stage) => stage.action.type === "section");
+// Everything with a button over it.
+const PLACES = [...worldMap.stages, ...worldMap.exhibits];
 
 const coarsePointer = typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches;
 
@@ -45,15 +47,19 @@ const isControl = (target) => target instanceof HTMLElement && Boolean(target.cl
 function accessibleName(stage) {
   if (stage.action.type === "section") return `${stage.label}, go to section`;
   if (stage.action.type === "link") return `${stage.label}, opens the PDF in a new tab`;
-  return `Play ${stage.label}`;
+  return stage.playable ? `Play ${stage.label}` : `${stage.label}, open the project`;
 }
 
 /**
  * The page's background: Jason's world (runWorld.js), fixed behind
- * everything. Also owns what sits on the world: the surname and intro under
- * the word, an invisible button over each landmark, which is what clicks,
+ * everything. Also owns what sits on the world: the surname under the
+ * word, an invisible button over each landmark, which is what clicks,
  * keyboard focus and screen readers land on, and one over Jason himself,
  * which pokes him.
+ *
+ * `lookingAt` is the id of a landmark for the camera to go to. While a
+ * project is open (`reading`), the camera frames its landmark beside `panel`,
+ * the element it's open in, and nothing here takes keys or clicks.
  *
  * The three.js side loads after first paint, behind a still dusk gradient.
  * `onStatusChange` reports "ready", or "failed" if WebGL can't run, in which
@@ -71,6 +77,9 @@ export default function WorldBackground({
   isPhone,
   paused,
   party,
+  reading,
+  panel,
+  lookingAt,
   exploring,
   onExploringChange,
   onOpenProject,
@@ -80,7 +89,6 @@ export default function WorldBackground({
   const canvasRef = useRef(null);
   const titleBlockRef = useRef(null);
   const surnameRef = useRef(null);
-  const introRef = useRef(null);
   const inviteRef = useRef(null);
   const heroRef = useRef(null);
   const landmarkRefs = useRef(new Map());
@@ -116,11 +124,11 @@ export default function WorldBackground({
           map: worldMap,
           stops: STOPS.map((stage) => stage.id),
           sections: STOPS.map((stage) => document.getElementById(stage.action.target)),
+          texts: [...document.querySelectorAll("main section[id]")],
           landmarks: landmarkRefs.current,
           layer: rootRef.current,
           titleBlock: titleBlockRef.current,
           surname: surnameRef.current,
-          intro: introRef.current,
           invite: inviteRef.current,
           hero: heroRef.current,
           onNear: setNear,
@@ -152,6 +160,14 @@ export default function WorldBackground({
   useEffect(() => {
     worldRef.current?.setReducedMotion(Boolean(reducedMotion));
   }, [reducedMotion, status]);
+
+  useEffect(() => {
+    worldRef.current?.lookAt(lookingAt);
+  }, [lookingAt, status]);
+
+  useEffect(() => {
+    worldRef.current?.setPanel(panel);
+  }, [panel, status]);
 
   useEffect(() => {
     onStatusChange?.(status);
@@ -189,15 +205,28 @@ export default function WorldBackground({
 
   useEffect(() => {
     worldRef.current?.setExploring(exploring);
-    if (exploring) hudRef.current?.focus();
   }, [exploring, status]);
+
+  // Focus goes to the controls on setting out, and on coming back from reading
+  // a project; and after, back to where it was.
+  useEffect(() => {
+    if (exploring) {
+      if (reading) return;
+      returnFocusRef.current ??= document.activeElement;
+      hudRef.current?.focus();
+      return;
+    }
+    const previous = returnFocusRef.current;
+    returnFocusRef.current = null;
+    if (previous?.isConnected && previous !== document.body) previous.focus({ preventScroll: true });
+  }, [exploring, reading]);
 
   const scrollToSection = (id) =>
     document.getElementById(id)?.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
 
   const enter = (stage) => {
     if (stage.action.type === "section") scrollToSection(stage.action.target);
-    else onOpenProject(stage.action.title, { focusPlayable: true });
+    else onOpenProject(stage.action.title, { focusPlayable: stage.playable });
   };
 
   const startExploring = () => {
@@ -208,17 +237,19 @@ export default function WorldBackground({
   const stopExploring = () => {
     setNoteOpen(false);
     onExploringChange(false);
-    const previous = returnFocusRef.current;
-    if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true });
   };
 
-  // Leaves Explore mode to do what the landmark's button does. A section
+  // Does what the landmark's button does. A project opens beside the walk,
+  // which carries on from there after; the rest leave Explore mode. A section
   // waits a frame, for the page to come back and unlock its scrolling.
-  const leaveFor = (action) => {
+  const leaveFor = ({ action, playable }) => {
+    if (action.type === "project") {
+      onOpenProject(action.title, { focusPlayable: playable });
+      return;
+    }
     if (action.type === "link") window.open(action.href, "_blank", "noopener,noreferrer");
     stopExploring();
     if (action.type === "section") requestAnimationFrame(() => scrollToSection(action.target));
-    if (action.type === "project") onOpenProject(action.title, { focusPlayable: true });
   };
 
   // Throws with the meter where it is now. A throw's updates only count
@@ -251,11 +282,11 @@ export default function WorldBackground({
       if (activity !== "skipping") world?.startActivity("skipping");
       else if (skip?.phase === "aim") throwStone();
       else if (skip?.phase === "done") setSkip({ phase: "aim", since: performance.now() });
-    } else leaveFor(worldMap.stages.find((stage) => stage.id === id).action);
+    } else leaveFor(PLACES.find((stage) => stage.id === id));
   };
 
   const onKeyDown = useEffectEvent((event) => {
-    if (status !== "ready" || paused || event.defaultPrevented) return;
+    if (status !== "ready" || paused || reading || event.defaultPrevented) return;
     if (event.metaKey || event.ctrlKey || event.altKey || isTyping(event.target)) return;
     if (!exploring) {
       if (event.code === "KeyE") {
@@ -323,31 +354,30 @@ export default function WorldBackground({
       {!failed ? (
         <>
           <div ref={titleBlockRef} style={{ ...styles.titleBlock, ...(isPhone ? styles.titleBlockPhone : {}) }}>
-            <p ref={surnameRef} style={styles.surname} aria-hidden="true">
-              Gottesman
-            </p>
-            {/* The intro at the top of the page, and at the end, in the same
-                spot, an invitation to explore (runWorld.js shows each). */}
-            <div style={styles.under}>
-              <div ref={introRef} style={{ ...styles.fade, ...styles.stacked }}>
-                <HeroIntro isPhone={isPhone} />
-              </div>
-              <div ref={inviteRef} style={{ ...styles.fade, ...styles.stacked }}>
-                {/* <p style={styles.thanks}>thanks for visiting!!!</p> */}
-                <button type="button" className="nav-link" style={styles.explore} onClick={startExploring}>
-                  {isPhone ? "Explore" : "Press E to explore"}
-                </button>
-              </div>
+            <div ref={surnameRef} style={{ ...styles.surname, ...(isPhone ? styles.surnamePhone : {}) }}>
+              <Lettering
+                text="Gottesman"
+                height={isPhone ? "clamp(26px, min(9.6vw, 4.6svh), 52px)" : "clamp(32px, 4.3vw, 68px)"}
+                shadow={SEA_RAMP[0]}
+                style={styles.surnameLetters}
+              />
+            </div>
+            {/* At the end of the page, an invitation to explore (runWorld.js
+                shows it). */}
+            <div ref={inviteRef} style={styles.fade}>
+              {/* <p style={styles.thanks}>thanks for visiting!!!</p> */}
+              <button type="button" className="text-link" style={styles.explore} onClick={startExploring}>
+                {isPhone ? "Explore" : "Press E to explore"}
+              </button>
             </div>
           </div>
 
-          {worldMap.stages.map((stage) => {
-            const playable = stage.action.type === "project";
+          {PLACES.map((stage) => {
             const label = (
               <span className="world-label" style={styles.label}>
                 <span style={styles.labelTitle}>{stage.banner.title}</span>
-                <span style={styles.labelDetail}>{stage.banner.detail}</span>
-                {playable ? (
+                {stage.banner.detail ? <span style={styles.labelDetail}>{stage.banner.detail}</span> : null}
+                {stage.playable ? (
                   <span style={styles.labelPlayable}>
                     {stage.needsKeyboard && coarsePointer ? "Playable on desktop" : "Playable!"}
                   </span>
@@ -363,6 +393,7 @@ export default function WorldBackground({
                 return () => landmarkRefs.current.delete(stage.id);
               },
               className: "world-landmark",
+              "data-looking": stage.id === lookingAt && !reading ? "" : undefined,
               style: styles.landmark,
               "aria-label": accessibleName(stage),
             };
@@ -379,7 +410,7 @@ export default function WorldBackground({
             );
           })}
 
-          {exploring ? (
+          {exploring && !reading ? (
             <>
               {/* Clicks and taps on the world walk the character there. */}
               <div
@@ -398,7 +429,7 @@ export default function WorldBackground({
                 onLeave={stopExploring}
               />
               {noteOpen ? (
-                <ExploreNote onAction={() => leaveFor(worldMap.secret.action)} onClose={() => setNoteOpen(false)} />
+                <ExploreNote onAction={() => leaveFor(worldMap.secret)} onClose={() => setNoteOpen(false)} />
               ) : null}
             </>
           ) : null}
@@ -471,39 +502,27 @@ const styles = {
   },
   // Clear of the circles under the landmarks along the bottom of the word.
   surname: {
-    margin: "22px 0 18px",
-    // The letter spacing trails after the last letter too; padding it on
-    // the left keeps the word centered.
-    paddingLeft: "1.1em",
-    fontFamily: "var(--mono)",
-    fontSize: "clamp(18px, 2.6vw, 36px)",
-    fontWeight: 700,
-    letterSpacing: "1.1em",
-    textTransform: "uppercase",
-    whiteSpace: "nowrap",
+    margin: "26px 0 20px",
     color: "var(--accent-warm)",
-    textShadow: `0 3px 0 ${SEA_RAMP[0]}`,
     opacity: 0,
     visibility: "hidden",
     transition: "opacity 600ms ease, visibility 600ms",
+  },
+  surnamePhone: {
+    margin: "20px 0 12px",
+  },
+  surnameLetters: {
+    margin: "0 auto",
   },
   fade: {
     opacity: 0,
     visibility: "hidden",
     transition: "opacity 600ms ease, visibility 600ms",
   },
-  // The intro and the invitation to explore share a spot under the surname.
-  under: {
-    display: "grid",
-  },
-  stacked: {
-    gridArea: "1 / 1",
-  },
   thanks: {
     margin: "8px 0 12px",
-    fontFamily: "var(--heading)",
     fontSize: "clamp(1.25rem, 2.2vw, 1.7rem)",
-    color: tint(50, 97),
+    color: FOAM,
     textShadow: `0 3px 0 ${SEA_RAMP[0]}`,
   },
   // Explore is a game thing, so it's in the playable mint, as in the nav;
@@ -513,10 +532,8 @@ const styles = {
     padding: "6px 10px",
     border: "none",
     background: "none",
-    fontFamily: "var(--mono)",
-    fontSize: "0.8rem",
-    letterSpacing: "0.04em",
-    color: MINT,
+    fontSize: "1rem",
+    fontWeight: 600,
     cursor: "pointer",
     pointerEvents: "auto",
   },
@@ -550,17 +567,14 @@ const styles = {
   },
   label: {
     position: "absolute",
-    bottom: "calc(100% + 6px)",
+    bottom: "calc(100% + 14px)",
     left: "50%",
     transform: "translateX(-50%)",
     display: "flex",
     flexDirection: "column",
     alignItems: "center",
     gap: "2px",
-    padding: "7px 11px",
-    border: `1px solid ${RULE}`,
-    backgroundColor: shade(27, 4, 0.92),
-    fontFamily: "var(--mono)",
+    lineHeight: 1.3,
     whiteSpace: "nowrap",
     textAlign: "center",
     pointerEvents: "none",
@@ -585,15 +599,18 @@ const styles = {
     margin: "-5px 0 0 -5px",
   },
   labelTitle: {
-    fontSize: "0.82rem",
-    color: tint(50, 97),
+    fontSize: "1.15rem",
+    fontWeight: 700,
+    color: FOAM,
   },
   labelDetail: {
-    fontSize: "0.66rem",
-    color: tint(40, 88, 0.7),
+    fontSize: "0.92rem",
+    fontWeight: 500,
+    color: HAZE,
   },
   labelPlayable: {
-    fontSize: "0.66rem",
+    fontSize: "0.92rem",
+    fontWeight: 700,
     color: MINT,
   },
 };

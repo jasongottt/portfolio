@@ -1,35 +1,17 @@
 import { useState } from "react";
-import { ArrowRight, ChevronDown } from "lucide-react";
+import PixelIcon from "../components/PixelIcon";
 import Section from "../components/Section";
-import { TechLine } from "../components/ProjectMeta";
 import { experience } from "../data/experience";
-import { shade, tint } from "../palette";
+import { HAZE, LEAF, MINT } from "../palette";
 
-// The timeline's line, and how far down its row each dot sits: level with
-// the row's first line (the title on desktop, the dates on phones).
-const LINE = tint(50, 80, 0.22);
-const DOT_TOP = { desk: 21, phone: 18 };
 // How long a row takes to open or close.
 const EXPAND_MS = 220;
-
-// The line runs from the first dot to the last: each row draws its own
-// stretch, so it follows rows as they open.
-function lineFor(index, last, dotTop) {
-  if (last === 0) return {};
-  const center = dotTop + 3;
-  const [top, height] = index === 0 ? [center, `calc(100% - ${center}px)`] : index === last ? [0, `${center}px`] : [0, "100%"];
-  return {
-    backgroundImage: `linear-gradient(${LINE}, ${LINE})`,
-    backgroundRepeat: "no-repeat",
-    backgroundPosition: `3px ${top}px`,
-    backgroundSize: `1px ${height}`,
-  };
-}
+// The dates' column on desktop; the details line up past it too.
+const DATES = "9.3rem";
 
 /**
- * The roles as a compact timeline: title, company and dates per row, each
- * opening to its details. The ongoing role's dot pulses (index.css) and the
- * upcoming one's is peach.
+ * The roles, one row each: dates, title and company, opening to the details.
+ * On phones the dates go under the company.
  */
 export default function Experience({ isPhone, onOpenProject }) {
   const [open, setOpen] = useState(() => new Set());
@@ -42,60 +24,40 @@ export default function Experience({ isPhone, onOpenProject }) {
       return next;
     });
 
-  const dotTop = isPhone ? DOT_TOP.phone : DOT_TOP.desk;
-  const last = experience.length - 1;
-
   return (
     <Section id="experience" title="Experience" isPhone={isPhone}>
       <ol style={styles.list}>
         {experience.map((job, index) => {
           const key = `${job.org}-${job.role}`;
-          const current = /present/i.test(job.dates);
           const expandable = Boolean(job.points?.length || job.tech || job.project);
           const isOpen = open.has(key);
           const detailsId = `experience-details-${index}`;
-          const headStyle = { ...styles.head, ...(isPhone ? styles.headPhone : {}) };
+          const headStyle = { ...styles.head, ...(isPhone ? styles.headPhone : {}), ...(expandable ? styles.headOpens : {}) };
           const head = (
             <>
+              {expandable && !isPhone ? <PixelIcon name="cursor" className="menu-cursor" style={styles.cursor} /> : null}
               <span style={styles.main}>
-                <span className="xp-role" style={{ ...styles.role, ...(isPhone ? styles.rolePhone : {}) }}>
-                  {job.role}
-                </span>
+                <span style={styles.role}>{job.role}</span>
                 <span style={styles.org}>
                   {job.org}
-                  {job.detail ? <span style={styles.orgDetail}>{`  ·  ${job.detail}`}</span> : null}
-                  {job.previous ? <span style={styles.orgDetail}>{`  ·  Previously ${job.previous}`}</span> : null}
+                  {job.detail ? <span style={styles.orgDetail}>{`, ${job.detail}`}</span> : null}
+                  {job.previous ? <span style={styles.orgDetail}>{`, previously ${job.previous}`}</span> : null}
                 </span>
               </span>
-              <span style={{ ...styles.aside, ...(isPhone ? styles.asidePhone : {}) }}>
-                <span style={styles.when}>{job.dates}</span>
-                {expandable ? (
-                  <ChevronDown
-                    size={15}
-                    aria-hidden="true"
-                    style={{ ...styles.chevron, ...(isOpen ? styles.chevronOpen : {}) }}
-                  />
-                ) : null}
-              </span>
+              <span style={{ ...styles.when, ...(isPhone ? styles.whenPhone : {}) }}>{job.dates}</span>
+              {expandable ? (
+                <PixelIcon name="down" style={{ ...styles.chevron, ...(isOpen ? styles.chevronOpen : {}) }} />
+              ) : null}
             </>
           );
 
           return (
-            <li key={key} style={{ ...styles.entry, ...lineFor(index, last, dotTop) }}>
-              <span
-                aria-hidden="true"
-                className={current ? "xp-dot-now" : undefined}
-                style={{
-                  ...styles.dot,
-                  top: `${dotTop}px`,
-                  ...(current ? styles.dotCurrent : job.upcoming ? styles.dotUpcoming : {}),
-                }}
-              />
+            <li key={key}>
               <h3 style={styles.heading}>
                 {expandable ? (
                   <button
                     type="button"
-                    className="xp-row"
+                    className="menu-line"
                     style={headStyle}
                     aria-expanded={isOpen}
                     aria-controls={detailsId}
@@ -116,13 +78,13 @@ export default function Experience({ isPhone, onOpenProject }) {
                   className="xp-details"
                   style={{
                     ...styles.details,
+                    ...(isPhone ? styles.detailsPhone : {}),
                     gridTemplateRows: isOpen ? "1fr" : "0fr",
                     visibility: isOpen ? "visible" : "hidden",
                     transition: `grid-template-rows ${EXPAND_MS}ms ease, visibility 0s linear ${isOpen ? 0 : EXPAND_MS}ms`,
                   }}
                 >
                   <div style={styles.detailsInner}>
-                    {job.location ? <p style={styles.location}>{job.location}</p> : null}
                     {job.points?.length ? (
                       <ul style={styles.points}>
                         {job.points.map((point) => (
@@ -130,23 +92,21 @@ export default function Experience({ isPhone, onOpenProject }) {
                         ))}
                       </ul>
                     ) : null}
-                    {job.tech || job.project ? (
-                      <div style={styles.footer}>
-                        {job.tech ? <TechLine tech={job.tech} /> : null}
-                        {job.project ? (
-                          <button
-                            type="button"
-                            className="nav-link"
-                            style={styles.projectLink}
-                            onClick={() => onOpenProject(job.project)}
-                            aria-label={`View project: ${job.project}`}
-                          >
-                            View project
-                            <ArrowRight size={12} aria-hidden="true" />
-                          </button>
-                        ) : null}
-                      </div>
-                    ) : null}
+                    <div style={styles.footer}>
+                      {job.tech ? <p style={styles.tech}>{job.tech}</p> : null}
+                      {job.location ? <p style={styles.location}>{job.location}</p> : null}
+                      {job.project ? (
+                        <button
+                          type="button"
+                          className="text-link"
+                          style={styles.projectLink}
+                          onClick={() => onOpenProject(job.project)}
+                          aria-label={`See the project: ${job.project}`}
+                        >
+                          See the project
+                        </button>
+                      ) : null}
+                    </div>
                   </div>
                 </div>
               ) : null}
@@ -158,162 +118,127 @@ export default function Experience({ isPhone, onOpenProject }) {
   );
 }
 
-// Martian Mono is wide already, so the labels are only lightly spaced.
-const mono = {
-  fontFamily: "var(--mono)",
-  letterSpacing: "0.06em",
-  textTransform: "uppercase",
-};
-
 const styles = {
   list: {
     listStyle: "none",
-    margin: "-6px 0 -8px",
+    margin: "-12px 0 0",
     padding: 0,
-  },
-  entry: {
-    position: "relative",
-    paddingLeft: "26px",
-  },
-  dot: {
-    position: "absolute",
-    left: 0,
-    width: "7px",
-    height: "7px",
-    boxSizing: "border-box",
-    borderRadius: "50%",
-    border: `1.5px solid ${tint(50, 80, 0.55)}`,
-    backgroundColor: shade(30, 7),
-  },
-  dotCurrent: {
-    borderColor: tint(60, 84),
-    backgroundColor: tint(60, 84),
-  },
-  dotUpcoming: {
-    borderColor: "var(--accent-warm)",
   },
   heading: {
     margin: 0,
     fontSize: "inherit",
     fontWeight: "inherit",
-    letterSpacing: "normal",
-    lineHeight: "inherit",
   },
-  // The row: title and company on the left, dates and chevron on the right.
   head: {
-    appearance: "none",
-    display: "flex",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    gap: "16px",
+    display: "grid",
+    gridTemplateColumns: `${DATES} minmax(0, 1fr) 15px`,
+    columnGap: "14px",
+    alignItems: "baseline",
     width: "100%",
     padding: "12px 0",
     border: "none",
-    background: "transparent",
+    background: "none",
     color: "inherit",
     font: "inherit",
     textAlign: "left",
+  },
+  headPhone: {
+    gridTemplateColumns: "minmax(0, 1fr) 15px",
+    rowGap: "2px",
+  },
+  headOpens: {
+    position: "relative",
     cursor: "pointer",
   },
-  // Phones put the dates above the title, chevron at the end of that line.
-  headPhone: {
-    flexDirection: "column",
-    gap: "4px",
+  // Hangs in the margin, by the line it's on.
+  cursor: {
+    position: "absolute",
+    left: "-22px",
+    top: "17px",
+    color: MINT,
   },
+  // Placed by column, so the title is still read out before the dates.
   main: {
+    gridColumn: "-3 / -2",
+    gridRow: 1,
     display: "flex",
     flexDirection: "column",
-    gap: "3px",
-    minWidth: 0,
   },
   role: {
-    fontFamily: "var(--heading)",
-    fontWeight: 500,
-    fontSize: "1.15rem",
-    lineHeight: 1.2,
-    letterSpacing: "-0.02em",
-    color: tint(100, 98),
-  },
-  rolePhone: {
-    fontSize: "1.08rem",
+    fontSize: "1.22rem",
+    fontWeight: 700,
+    lineHeight: 1.3,
   },
   org: {
-    color: tint(50, 94, 0.86),
-    fontSize: "0.88rem",
+    fontSize: "1rem",
   },
   orgDetail: {
-    color: tint(38, 89, 0.6),
-  },
-  aside: {
-    display: "flex",
-    alignItems: "center",
-    gap: "10px",
-    flexShrink: 0,
-    marginTop: "4px",
-  },
-  asidePhone: {
-    order: -1,
-    width: "100%",
-    justifyContent: "space-between",
-    marginTop: 0,
+    color: HAZE,
   },
   when: {
-    ...mono,
-    fontSize: "0.66rem",
+    gridColumn: 1,
+    gridRow: 1,
+    fontSize: "0.86rem",
     whiteSpace: "nowrap",
-    color: tint(37, 86, 0.55),
+    color: HAZE,
+  },
+  whenPhone: {
+    gridRow: 2,
   },
   chevron: {
-    flexShrink: 0,
-    color: tint(46, 79, 0.7),
-    transition: "transform 200ms ease",
+    gridColumn: "-2 / -1",
+    gridRow: 1,
+    alignSelf: "start",
+    marginTop: "7px",
+    color: LEAF,
   },
   chevronOpen: {
-    transform: "rotate(180deg)",
+    transform: "scaleY(-1)",
   },
   details: {
     display: "grid",
+    paddingLeft: `calc(${DATES} + 14px)`,
+  },
+  detailsPhone: {
+    paddingLeft: 0,
   },
   detailsInner: {
     minHeight: 0,
     overflow: "hidden",
   },
-  location: {
-    ...mono,
-    fontSize: "0.62rem",
-    color: tint(37, 86, 0.5),
-  },
   points: {
     display: "flex",
     flexDirection: "column",
-    gap: "8px",
-    margin: "10px 0 0",
+    gap: "10px",
+    margin: 0,
     paddingLeft: "18px",
     // Tailwind's preflight strips list markers, so ask for them back.
     listStyleType: "square",
-    color: tint(36, 91, 0.78),
-    fontSize: "0.88rem",
+    fontSize: "0.92rem",
     lineHeight: 1.55,
   },
   footer: {
     display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: "16px",
+    alignItems: "baseline",
     flexWrap: "wrap",
-    margin: "12px 0 14px",
+    gap: "2px 20px",
+    margin: "12px 0 20px",
+  },
+  tech: {
+    fontSize: "0.92rem",
+    color: HAZE,
+  },
+  location: {
+    fontSize: "0.86rem",
+    color: HAZE,
   },
   projectLink: {
-    ...mono,
-    appearance: "none",
-    display: "inline-flex",
-    alignItems: "center",
-    gap: "6px",
+    marginLeft: "auto",
     padding: 0,
     border: "none",
-    background: "transparent",
-    color: tint(45, 86, 0.85),
+    background: "none",
+    fontSize: "0.92rem",
+    fontWeight: 600,
     cursor: "pointer",
-    fontSize: "0.68rem",
   },
 };

@@ -1,5 +1,5 @@
 /**
- * Roles for the Experience timeline: upcoming first, then ongoing, then the
+ * Roles for the Experience section: upcoming first, then ongoing, then the
  * rest by when they ended, most recent first. Each row shows the title,
  * company and dates; `location`, `points`, `tech` and `project` open beneath
  * it, and can be left out for a role that hasn't started yet. `detail` and
@@ -10,7 +10,7 @@ export const experience = [
   {
     role: "Software Engineer Intern",
     org: "ReliaQuest",
-    detail: "Incoming",
+    detail: "incoming",
     dates: "Summer 2027",
     upcoming: true,
   },

@@ -15,6 +15,31 @@ describe.each(Object.entries(worldMap.layouts))("%s layout, exploring", (name, l
     }
   });
 
+  it("can walk right up to every exhibit, but not through it", () => {
+    for (const { id } of worldMap.exhibits) {
+      const [col, row] = layout.exhibits[id];
+      expect(grid.isOpen(col, row), id).toBe(false);
+      expect(grid.isOpen(col, row + 1), id).toBe(false);
+      expect(gridPath(grid.isOpen, start, [col, row + 2]), id).not.toBeNull();
+    }
+  });
+
+  it("leaves nowhere cut off", () => {
+    const seen = new Set([start.join(",")]);
+    const queue = [start];
+    for (const [col, row] of queue) {
+      for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const next = [col + dc, row + dr];
+        if (seen.has(next.join(",")) || !grid.isOpen(...next)) continue;
+        seen.add(next.join(","));
+        queue.push(next);
+      }
+    }
+    for (let row = 0; row < grid.rows; row++) {
+      for (let col = 0; col < grid.cols; col++) if (grid.isOpen(col, row)) expect(seen.has(`${col},${row}`), `${col},${row}`).toBe(true);
+    }
+  });
+
   it("can walk every path, bridges included", () => {
     for (const path of worldMap.paths) {
       for (const cell of pathCells(layout, path)) expect(grid.isOpen(...cell), `${path} at ${cell}`).toBe(true);

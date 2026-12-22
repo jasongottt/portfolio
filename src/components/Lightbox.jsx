@@ -1,5 +1,5 @@
-import { X } from "lucide-react";
-import { RULE, shade, tint } from "../palette";
+import { FOAM, deep } from "../palette";
+import PixelIcon from "./PixelIcon";
 
 export default function Lightbox({ image, onClose }) {
   return (
@@ -12,12 +12,12 @@ export default function Lightbox({ image, onClose }) {
     >
       <button
         type="button"
-        className="icon-button"
+        className="plain"
         style={styles.close}
         onClick={onClose}
         aria-label="Close image preview"
       >
-        <X size={18} aria-hidden="true" />
+        <PixelIcon name="close" />
       </button>
       <figure style={styles.stage} onClick={(event) => event.stopPropagation()}>
         <img src={image.path} alt={image.label} style={styles.image} />
@@ -36,23 +36,19 @@ const styles = {
     alignItems: "center",
     justifyContent: "center",
     padding: "24px",
-    backgroundColor: shade(40, 2, 0.92),
+    backgroundColor: deep(0.9),
   },
   close: {
     position: "absolute",
-    top: "22px",
-    right: "22px",
-    appearance: "none",
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    width: "36px",
-    height: "36px",
+    top: "20px",
+    right: "20px",
+    zIndex: 1,
+    display: "grid",
+    placeItems: "center",
+    width: "40px",
+    height: "40px",
     padding: 0,
-    border: `1px solid ${RULE}`,
-    backgroundColor: "transparent",
-    color: tint(50, 94),
-    cursor: "pointer",
+    color: FOAM,
   },
   stage: {
     width: "min(1200px, 100%)",
@@ -62,20 +58,17 @@ const styles = {
     flexDirection: "column",
     alignItems: "center",
     justifyContent: "center",
-    gap: "14px",
+    gap: "18px",
   },
   image: {
     maxWidth: "100%",
-    maxHeight: "88vh",
+    maxHeight: "84vh",
     objectFit: "contain",
     display: "block",
-    border: `1px solid ${RULE}`,
   },
   caption: {
-    fontFamily: "var(--mono)",
-    color: tint(45, 86, 0.78),
-    fontSize: "0.78rem",
-    letterSpacing: "0.04em",
+    color: FOAM,
+    fontWeight: 600,
     textAlign: "center",
   },
 };

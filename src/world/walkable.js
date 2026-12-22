@@ -26,9 +26,13 @@ export function landmarkCell(land, cell) {
   return [Math.round(cell[0] + dx), Math.round(cell[1] + dz)];
 }
 
+// Exhibits are about three cells across, so nobody walks this near the middle
+// of one.
+const EXHIBIT_REACH = 1.5;
+
 /**
  * The cells Explore mode can walk: land and bridges (every path cell), but
- * not the cells landmarks or the campfire stand on.
+ * not the cells landmarks, exhibits or the campfire stand on.
  */
 export function walkableGrid(map, layout) {
   const land = parseLand(layout.land);
@@ -36,6 +40,11 @@ export function walkableGrid(map, layout) {
   const bridges = new Set(map.paths.flatMap((path) => pathCells(layout, path)).map((cell) => key(...cell)));
   const blocked = new Set(Object.values(layout.stages).map((cell) => key(...landmarkCell(land, cell))));
   if (layout.campfire) blocked.add(key(...layout.campfire));
+  const inExhibit = (col, row) =>
+    map.exhibits.some(({ id }) => {
+      const [x, z] = layout.exhibits[id];
+      return Math.hypot(col - x, row - z) <= EXHIBIT_REACH;
+    });
   return {
     cols: land.cols,
     rows: land.rows,
@@ -45,6 +54,7 @@ export function walkableGrid(map, layout) {
       col < land.cols &&
       row < land.rows &&
       !blocked.has(key(col, row)) &&
+      !inExhibit(col, row) &&
       (land.isLand(col, row) || bridges.has(key(col, row))),
   };
 }

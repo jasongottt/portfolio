@@ -1,26 +1,26 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Check, Copy } from "lucide-react";
 import Section from "../components/Section";
 import { contactLinks } from "../data/contact";
-import { RULE, RULE_SOFT, tint } from "../palette";
+import { HAZE } from "../palette";
 
-// How long the Copy button shows its check mark.
+// How long the Copy button says Copied.
 const COPIED_MS = 2000;
 
+const email = contactLinks.find(({ href }) => href.startsWith("mailto:"));
+const elsewhere = contactLinks.filter((link) => link !== email);
+
 /**
- * A plain list of ways to reach me, one row each: an icon and the handle,
- * the whole row a link (screen readers hear the service's name too). Email
- * has a small Copy button beside it for anyone who'd rather not open a mail
- * app.
+ * The email address, big, with a Copy button for anyone who'd rather not open
+ * a mail app, and everywhere else in a line under it.
  */
 export default function Contact({ isPhone }) {
   const [copied, setCopied] = useState(false);
   const timer = useRef(0);
   useEffect(() => () => clearTimeout(timer.current), []);
 
-  const copy = async (address) => {
+  const copy = async () => {
     try {
-      await navigator.clipboard.writeText(address);
+      await navigator.clipboard.writeText(email.value);
     } catch {
       // Clipboard blocked; the address is right there to select.
       return;
@@ -32,40 +32,24 @@ export default function Contact({ isPhone }) {
 
   return (
     <Section id="contact" title="Contact" isPhone={isPhone}>
-      <ul style={styles.list}>
-        {contactLinks.map(({ icon, label, value, href, external }, index) => {
-          const Icon = icon;
-          const isEmail = href.startsWith("mailto:");
-          return (
-            <li key={label} style={{ ...styles.row, ...(index > 0 ? styles.rowRuled : {}) }}>
-              <a
-                href={href}
-                className="contact-row"
-                style={styles.link}
-                aria-label={`${label}, ${value}`}
-                {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-              >
-                <Icon size={15} aria-hidden="true" style={styles.icon} />
-                <span style={styles.value}>{value}</span>
-                {!isEmail ? <ArrowUpRight size={14} aria-hidden="true" style={styles.arrow} /> : null}
-              </a>
-              {isEmail ? (
-                <button
-                  type="button"
-                  className="nav-link"
-                  style={styles.copy}
-                  onClick={() => copy(value)}
-                  aria-label="Copy email address"
-                  title={copied ? "Copied" : "Copy email address"}
-                >
-                  {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-                </button>
-              ) : null}
-            </li>
-          );
-        })}
+      <p style={styles.line}>
+        <a href={email.href} className="text-link" style={{ ...styles.email, ...(isPhone ? styles.emailPhone : {}) }}>
+          {email.value}
+        </a>
+        <button type="button" className="plain" style={styles.copy} onClick={copy} aria-label="Copy email address">
+          {copied ? "Copied" : "Copy"}
+        </button>
+      </p>
+      <ul style={styles.elsewhere}>
+        {elsewhere.map(({ label, href }) => (
+          <li key={label}>
+            <a href={href} target="_blank" rel="noopener noreferrer" className="text-link">
+              {label}
+            </a>
+          </li>
+        ))}
       </ul>
-      <span role="status" style={styles.hidden}>
+      <span role="status" className="sr-only">
         {copied ? "Email address copied" : ""}
       </span>
     </Section>
@@ -73,66 +57,32 @@ export default function Contact({ isPhone }) {
 }
 
 const styles = {
-  // The section header's rule is right above, so the list only rules
-  // between rows.
-  list: {
-    listStyle: "none",
-    margin: "-6px 0 -10px",
-    padding: 0,
-  },
-  row: {
+  line: {
     display: "flex",
-    alignItems: "center",
+    flexWrap: "wrap",
+    alignItems: "baseline",
+    gap: "6px 18px",
   },
-  rowRuled: {
-    borderTop: `1px solid ${RULE_SOFT}`,
+  email: {
+    fontSize: "1.7rem",
+    fontWeight: 700,
+    lineHeight: 1.3,
+    letterSpacing: "-0.01em",
   },
-  link: {
-    flex: 1,
-    minWidth: 0,
-    display: "flex",
-    alignItems: "center",
-    gap: "14px",
-    padding: "13px 8px",
-    textDecoration: "none",
-    color: tint(50, 97, 0.94),
-  },
-  icon: {
-    flexShrink: 0,
-    color: tint(46, 79, 0.75),
-  },
-  value: {
-    flex: 1,
-    minWidth: 0,
-    fontSize: "0.92rem",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  },
-  arrow: {
-    flexShrink: 0,
-    color: tint(46, 79, 0.55),
+  emailPhone: {
+    fontSize: "clamp(1.05rem, 5.4vw, 1.5rem)",
   },
   copy: {
-    flexShrink: 0,
-    display: "grid",
-    placeItems: "center",
-    width: "30px",
-    height: "30px",
-    marginRight: "4px",
-    padding: 0,
-    border: `1px solid ${RULE}`,
-    background: "transparent",
-    color: tint(46, 79, 0.85),
-    cursor: "pointer",
+    fontSize: "0.95rem",
+    color: HAZE,
   },
-  // Visually hidden, still read out.
-  hidden: {
-    position: "absolute",
-    width: "1px",
-    height: "1px",
-    overflow: "hidden",
-    clip: "rect(0 0 0 0)",
-    whiteSpace: "nowrap",
+  elsewhere: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: "10px 28px",
+    listStyle: "none",
+    margin: "24px 0 0",
+    padding: 0,
+    fontSize: "1.1rem",
   },
 };
